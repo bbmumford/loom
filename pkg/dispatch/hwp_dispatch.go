@@ -1299,6 +1299,9 @@ func buildRPCRequestCtx(ctx context.Context, role, method string, payload []byte
 	if oc := opClassFromContext(ctx); oc != "" {
 		rpcCtx["opClass"] = oc
 	}
+	if address := ClientAddress(ctx); address != "" {
+		rpcCtx[ClientAddressKey] = address
+	}
 	var wirePrincipal *pb.AuthenticatedPrincipal
 	if principal, ok := rpcscope.AuthenticatedPrincipalFromContext(ctx); ok {
 		// Project loom's opaque identity onto the wire generically: every

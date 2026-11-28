@@ -785,10 +785,11 @@ func (s *RPCServer) handleRequest(ctx context.Context, req *pb.RPCRequest) *pb.R
 	if req.TraceId != "" {
 		ctx = trace.WithID(ctx, req.TraceId)
 	}
+	ctx = withClientAddress(ctx, req)
 
 	// A request without a sealed principal carries no caller identity: nothing
-	// in req.Context is lifted into ctx, so every handler that declares a scope
-	// denies it. It is counted, because a sender whose own mint failed looks
+	// in req.Context but the client address (which authorises nothing) is lifted
+	// into ctx, so every handler that declares a scope denies it. It is counted, because a sender whose own mint failed looks
 	// exactly like this and the count is the only place that shows up.
 	if !typedPrincipal {
 		atomic.AddInt64(&s.unsealedRequests, 1)
