@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
-	"time"
 
 	"github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/rpc/pb"
@@ -139,40 +138,14 @@ func (s nodeStream) Send(ctx context.Context, payload []byte) error {
 func (s nodeStream) Recv(ctx context.Context) ([]byte, error) { return s.frames.Recv(ctx) }
 
 // Close sends the opener's clean end frame, which the handler's Recv reads as
-// io.EOF, bounded by abandonedDrainWait, then closes (CloseAbandoned).
+// io.EOF, bounded by streams.AbandonedDrainWait, then closes (CloseAbandoned).
 func (s nodeStream) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), abandonedDrainWait)
+	ctx, cancel := context.WithTimeout(context.Background(), streams.AbandonedDrainWait)
 	_ = s.frames.End(ctx)
 	cancel()
 	return CloseAbandoned(s.frames.stream)
 }
 
-// abandonedDrainWait bounds how long CloseAbandoned keeps reading a stream whose
-// consumer has finished, which is about one round trip for a peer that closes in
-// turn. A peer that keeps sending past it is reset.
-const abandonedDrainWait = 5 * time.Second
-
-// CloseAbandoned closes st for a consumer that will read nothing more from it: what
-// Send queued still reaches the peer, ahead of the CLOSE. It then reads off what the
-// peer has sent or still sends, in the background, and resets the stream at its end
-// or at abandonedDrainWait. A closed stream's unread messages otherwise hold the
-// peer's connection credit until aether's idle sweep, and sixteen such streams stall
-// its session; a Reset of a stream that has already left writes nothing and returns
-// the credit its queue still holds. Its callers are nodeStream.Close, node's
-// meshMessageStream.Close and MeshSwarmTransport's teardown, none of which reads
-// the stream after it: this goroutine would take what such a read was waiting for.
-func CloseAbandoned(st aether.Stream) error {
-	err := st.Close()
-	go func() {
-		defer func() { _ = recover() }()
-		ctx, cancel := context.WithTimeout(context.Background(), abandonedDrainWait)
-		defer cancel()
-		for {
-			if _, rerr := st.Receive(ctx); rerr != nil {
-				break
-			}
-		}
-		_ = st.Reset(aether.ResetCancel)
-	}()
-	return err
-}
+// CloseAbandoned is streams.CloseAbandoned, kept here for this package's callers and
+// node's meshMessageStream.Close.
+func CloseAbandoned(st aether.Stream) error { return streams.CloseAbandoned(st) }

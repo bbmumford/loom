@@ -18,6 +18,7 @@ import (
 
 	"github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/rpc/pb"
+	"github.com/bbmumford/loom/core/streams"
 	"github.com/bbmumford/loom/node/handlers"
 	"github.com/bbmumford/loom/pkg/dispatch"
 )
@@ -436,7 +437,7 @@ func (b *BidiRPC) reopenStream(ended aether.Stream) bool {
 }
 
 // readLoop runs for the lifetime of the bidi, demuxing incoming messages. A typed
-// reset of the stream (typedStreamEnd) reopens it when the bidi has a reopen; any
+// reset of the stream (streams.TypedEnd) reopens it when the bidi has a reopen; any
 // other end stops the loop. On exit it drains every pending caller with a synthetic
 // "stream closed" response so no Call survives only because of stream.Send's error
 // path.
@@ -466,7 +467,7 @@ func (b *BidiRPC) readLoop() {
 		if err != nil {
 			log.Printf("[BIDI-RPC] %s: stream %d read loop exit: %v",
 				b.remoteID.Short(), stream.StreamID(), err)
-			if b.reopen == nil || !typedStreamEnd(err) || !b.reopenStream(stream) {
+			if b.reopen == nil || !streams.TypedEnd(err) || !b.reopenStream(stream) {
 				return
 			}
 			stream = b.currentStream()

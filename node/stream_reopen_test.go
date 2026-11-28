@@ -96,10 +96,10 @@ func bidiPair(t *testing.T, sa, sb aether.Session, st, peer aether.Stream) (*Bid
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	ra := &streamReopener{session: sa, opens: true, cfg: rpcStreamConfig()}
-	rb := &streamReopener{session: sb, opens: false, cfg: rpcStreamConfig()}
-	ba := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "tcp", "s", "", func() (aether.Stream, error) { return ra.reopen(ctx) })
-	bb := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "tcp", "s", "", func() (aether.Stream, error) { return rb.reopen(ctx) })
+	ra := newTestReopener(sa, true, rpcStreamConfig())
+	rb := newTestReopener(sb, false, rpcStreamConfig())
+	ba := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "tcp", "s", "", func() (aether.Stream, error) { return ra.Reopen(ctx) })
+	bb := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "tcp", "s", "", func() (aether.Stream, error) { return rb.Reopen(ctx) })
 	return ba, bb
 }
 
@@ -369,7 +369,7 @@ func TestSwarmTransportLeavesOnAnOrdinaryStreamEnd(t *testing.T) {
 		t.Fatalf("Send err = %v", err)
 	}
 	// Past the opener's first wait, an entry still held would be a reopen under way.
-	time.Sleep(2 * streamReopenMin)
+	time.Sleep(2 * streams.ReopenMin)
 	ta.mu.RLock()
 	_, held := ta.peers["vl1_bbb"]
 	ta.mu.RUnlock()
@@ -478,13 +478,13 @@ func TestGossipStreamsReopenOnlyWhatEnded(t *testing.T) {
 	}
 	opener := gossipStreams{
 		gossip: g, reconcile: rc,
-		gossipReopener:    streamReopener{session: sa, opens: true, cfg: gossipStreamConfig()},
-		reconcileReopener: streamReopener{session: sa, opens: true, cfg: reconcileStreamConfig()},
+		gossipReopener:    streams.NewReopener(sa, true, gossipStreamConfig()),
+		reconcileReopener: streams.NewReopener(sa, true, reconcileStreamConfig()),
 	}
 	claimer := gossipStreams{
 		gossip: gPeer, reconcile: rcPeer,
-		gossipReopener:    streamReopener{session: sb, opens: false, cfg: gossipStreamConfig()},
-		reconcileReopener: streamReopener{session: sb, opens: false, cfg: reconcileStreamConfig()},
+		gossipReopener:    streams.NewReopener(sb, false, gossipStreamConfig()),
+		reconcileReopener: streams.NewReopener(sb, false, reconcileStreamConfig()),
 	}
 	claimed := make(chan bool, 1)
 	go func() { claimed <- claimer.reopenEnded(ctx, "vl1_aaa") }()
@@ -505,67 +505,6 @@ func TestGossipStreamsReopenOnlyWhatEnded(t *testing.T) {
 	}
 	if got, err := claimer.gossip.Receive(ctx); err != nil || string(got) != "x" {
 		t.Fatalf("Receive on the new generation: %q, %v", got, err)
-	}
-}
-
-// The reopener's error ends a reopen at once when the session has gone or OpenStream
-// answers something that will not clear; a refusal that clears is opened through.
-type scriptedOpenSession struct {
-	aether.Session
-	errs   []error
-	opened atomic.Int32
-}
-
-func (s *scriptedOpenSession) IsClosed() bool { return false }
-func (s *scriptedOpenSession) OpenStream(context.Context, aether.StreamConfig) (aether.Stream, error) {
-	n := int(s.opened.Add(1)) - 1
-	if n < len(s.errs) {
-		return nil, s.errs[n]
-	}
-	return &bidiStream{}, nil
-}
-
-func TestReopenOpensThroughARefusalThatClears(t *testing.T) {
-	s := &scriptedOpenSession{errs: []error{aether.ErrDuplicateStreamID, aether.ErrStreamCapExhausted, aether.ErrStreamCreditRefused}}
-	r := streamReopener{session: s, opens: true, cfg: rpcStreamConfig()}
-	st, err := r.reopen(context.Background())
-	if err != nil || st == nil {
-		t.Fatalf("reopen = %v, %v", st, err)
-	}
-	if got := s.opened.Load(); got != 4 {
-		t.Fatalf("%d opens, want 4", got)
-	}
-	if r.wait <= streamReopenMin {
-		t.Fatalf("the wait stayed at %v across refusals", r.wait)
-	}
-
-	// A generation that lived past the healthy age starts the wait over; one
-	// refused inside it keeps growing.
-	grown := r.wait
-	if _, err := r.reopen(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if r.wait <= grown {
-		t.Fatalf("a reopen soon after the last left the wait at %v from %v", r.wait, grown)
-	}
-	r.opened = time.Now().Add(-streamReopenHealthy - time.Second)
-	r.wait = 16 * streamReopenMin
-	ctx, cancel := context.WithTimeout(context.Background(), 2*streamReopenMin)
-	defer cancel()
-	if _, err := r.reopen(ctx); err != nil {
-		t.Fatalf("the reopen after a healthy generation waited past %v: %v", 2*streamReopenMin, err)
-	}
-}
-
-func TestReopenStopsOnARefusalThatWillNotClear(t *testing.T) {
-	final := errors.New("wire versions refused")
-	s := &scriptedOpenSession{errs: []error{final}}
-	r := streamReopener{session: s, opens: true, cfg: rpcStreamConfig()}
-	if _, err := r.reopen(context.Background()); !errors.Is(err, final) {
-		t.Fatalf("err = %v", err)
-	}
-	if got := s.opened.Load(); got != 1 {
-		t.Fatalf("%d opens", got)
 	}
 }
 
@@ -788,8 +727,8 @@ func TestBidiOnANoiseSessionReopensAsOpener(t *testing.T) {
 	st, peer := reopenStreams(t, sa, sb, rpcStreamConfig())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	r := &streamReopener{session: sa, opens: true, cfg: rpcStreamConfig()}
-	b := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.reopen(ctx) })
+	r := newTestReopener(sa, true, rpcStreamConfig())
+	b := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
 	if err := peer.Reset(aether.ResetFlowCtrl); err != nil {
 		t.Fatal(err)
 	}
@@ -809,14 +748,14 @@ func TestBidiOnANoiseSessionReopensAsClaimer(t *testing.T) {
 	st, peer := reopenStreams(t, sa, sb, rpcStreamConfig())
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	r := &streamReopener{session: sb, opens: false, cfg: rpcStreamConfig()}
-	b := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.reopen(ctx) })
+	r := newTestReopener(sb, false, rpcStreamConfig())
+	b := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
 	if err := st.Reset(aether.ResetFlowCtrl); err != nil {
 		t.Fatal(err)
 	}
 	reopenWaitFor(t, "the claimer did not see the reset", func() bool { return b.currentStream() == nil })
-	opener := &streamReopener{session: sa, opens: true, cfg: rpcStreamConfig()}
-	fresh, err := opener.reopen(ctx)
+	opener := newTestReopener(sa, true, rpcStreamConfig())
+	fresh, err := opener.Reopen(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -837,7 +776,7 @@ func TestAReopenedGossipStreamOnANoiseSession(t *testing.T) {
 	}
 	g := gossipStreams{
 		gossip: st, reconcile: &bidiStream{},
-		gossipReopener: streamReopener{session: sa, opens: true, cfg: gossipStreamConfig()},
+		gossipReopener: streams.NewReopener(sa, true, gossipStreamConfig()),
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -865,4 +804,11 @@ func noiseAnswered(t *testing.T, st aether.Stream) {
 	if err := meshCallErr(context.Background(), st); err != nil {
 		t.Fatalf("the new generation answered no request: %v", err)
 	}
+}
+
+// newTestReopener is a pointer to streams.NewReopener's value, for tests that hand a
+// reopener's Reopen to a bidi as its reopen function.
+func newTestReopener(session aether.Session, opens bool, cfg aether.StreamConfig) *streams.Reopener {
+	r := streams.NewReopener(session, opens, cfg)
+	return &r
 }

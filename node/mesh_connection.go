@@ -504,9 +504,9 @@ func (m *ConnectionManager) AcceptMeshConnection(ctx context.Context, opts Accep
 			bidiTransport = "ws"
 		}
 		bidiScope := bidiScopeLabel(peer, m.rt.cfg.Platform.Region())
-		rpcReopener := streamReopener{session: opts.Session, opens: opts.IsInitiator, cfg: rpcStreamConfig()}
+		rpcReopener := streams.NewReopener(opts.Session, opts.IsInitiator, rpcStreamConfig())
 		bidiRPC := newReopeningBidiRPC(rpcStream, aether.NodeID(nodeID), m.rt.rpcServer, bidiTransport, bidiScope, opts.Partition,
-			func() (aether.Stream, error) { return rpcReopener.reopen(connCtx) })
+			func() (aether.Stream, error) { return rpcReopener.Reopen(connCtx) })
 		m.registerBidiRPC(opts.Session, bidiRPC)
 
 		// Dynamic stream handler — accepts every stream no consumer claimed
@@ -683,8 +683,8 @@ func (m *ConnectionManager) AcceptMeshConnection(ctx context.Context, opts Accep
 		gossipPair := gossipStreams{
 			gossip:            gossipStream,
 			reconcile:         reconcileStream,
-			gossipReopener:    streamReopener{session: opts.Session, opens: opts.IsInitiator, cfg: gossipStreamConfig()},
-			reconcileReopener: streamReopener{session: opts.Session, opens: opts.IsInitiator, cfg: reconcileStreamConfig()},
+			gossipReopener:    streams.NewReopener(opts.Session, opts.IsInitiator, gossipStreamConfig()),
+			reconcileReopener: streams.NewReopener(opts.Session, opts.IsInitiator, reconcileStreamConfig()),
 		}
 
 		if opts.IsInitiator {

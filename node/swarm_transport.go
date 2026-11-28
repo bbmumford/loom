@@ -17,7 +17,6 @@ import (
 
 	"github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/core/streams"
-	"github.com/bbmumford/loom/pkg/dispatch"
 	"github.com/bbmumford/swarm"
 )
 
@@ -119,7 +118,7 @@ func (t *MeshSwarmTransport) Stop() {
 			p.cancel()
 		}
 		if p.stream != nil {
-			_ = dispatch.CloseAbandoned(p.stream)
+			_ = streams.CloseAbandoned(p.stream)
 		}
 	}
 	t.peers = make(map[swarm.NodeID]*meshSwarmPeer)
@@ -366,7 +365,7 @@ func (t *MeshSwarmTransport) UnregisterPeer(peerID swarm.NodeID) {
 		p.cancel()
 	}
 	if p.stream != nil {
-		_ = dispatch.CloseAbandoned(p.stream)
+		_ = streams.CloseAbandoned(p.stream)
 	}
 	if onLeave != nil {
 		onLeave(peerID)
@@ -410,7 +409,7 @@ func (t *MeshSwarmTransport) unregisterPeerInstance(p *meshSwarmPeer) {
 		p.cancel()
 	}
 	if p.stream != nil {
-		_ = dispatch.CloseAbandoned(p.stream)
+		_ = streams.CloseAbandoned(p.stream)
 	}
 	if onLeave != nil {
 		onLeave(p.id)
@@ -427,7 +426,7 @@ func (t *MeshSwarmTransport) attachPeer(peerID swarm.NodeID, session aether.Sess
 		// we were handed rather than silently retaining it.
 		t.mu.Unlock()
 		if stream != nil {
-			_ = dispatch.CloseAbandoned(stream)
+			_ = streams.CloseAbandoned(stream)
 		}
 		log.Printf("[SWARM] attachPeer: REFUSED peer=%s — transport stopped", truncID(string(peerID)))
 		return
@@ -437,7 +436,7 @@ func (t *MeshSwarmTransport) attachPeer(peerID swarm.NodeID, session aether.Sess
 			existing.cancel()
 		}
 		if existing.stream != nil {
-			_ = dispatch.CloseAbandoned(existing.stream)
+			_ = streams.CloseAbandoned(existing.stream)
 		}
 	}
 	pctx, pcancel := context.WithCancel(t.ctx)
@@ -477,7 +476,7 @@ func (t *MeshSwarmTransport) attachPeer(peerID swarm.NodeID, session aether.Sess
 // and the higher claims by ID, as RegisterPeer does; a peer with no consumer claiming
 // answers the OPEN with RESET(ResetRefused), the same typed end, at the opener's
 // growing wait. onJoin and onReopen fire once the new stream is in place.
-func (t *MeshSwarmTransport) reopenPeer(ctx context.Context, p *meshSwarmPeer, ended aether.Stream, r *streamReopener) aether.Stream {
+func (t *MeshSwarmTransport) reopenPeer(ctx context.Context, p *meshSwarmPeer, ended aether.Stream, r *streams.Reopener) aether.Stream {
 	t.mu.Lock()
 	if cur, ok := t.peers[p.id]; !ok || cur != p {
 		t.mu.Unlock()
@@ -493,7 +492,7 @@ func (t *MeshSwarmTransport) reopenPeer(ctx context.Context, p *meshSwarmPeer, e
 	// still holds.
 	_ = ended.Reset(aether.ResetCancel)
 
-	fresh, err := r.reopen(ctx)
+	fresh, err := r.Reopen(ctx)
 	if err != nil {
 		log.Printf("[SWARM] reopen ended peer=%s: %v", truncID(string(p.id)), err)
 		return nil
@@ -526,7 +525,7 @@ func (t *MeshSwarmTransport) reopenPeer(ctx context.Context, p *meshSwarmPeer, e
 //
 // stream is this goroutine's reference to p.stream, which only this goroutine
 // replaces (reopenPeer), so the blocking Receive holds no lock. A typed reset
-// (typedStreamEnd) reopens the stream on the live session; any other end tears the
+// (streams.TypedEnd) reopens the stream on the live session; any other end tears the
 // peer down.
 func (t *MeshSwarmTransport) readLoop(ctx context.Context, p *meshSwarmPeer, stream aether.Stream) {
 	// Deferred FIRST so it runs LAST: Stop's join must not be released until
@@ -535,16 +534,17 @@ func (t *MeshSwarmTransport) readLoop(ctx context.Context, p *meshSwarmPeer, str
 	defer t.unregisterPeerInstance(p)
 	log.Printf("[SWARM] readLoop: entry peer=%s streamID=%d", truncID(string(p.id)), stream.StreamID())
 
-	var reopener *streamReopener
+	var reopener *streams.Reopener
 	if p.session != nil {
-		reopener = &streamReopener{session: p.session, opens: string(t.localID) < string(p.id), cfg: swarmStreamConfig()}
+		r := streams.NewReopener(p.session, string(t.localID) < string(p.id), swarmStreamConfig())
+		reopener = &r
 	}
 	firstFrame := true
 	for {
 		frame, err := stream.Receive(ctx)
 		if err != nil {
 			log.Printf("[SWARM] readLoop: Receive exit peer=%s: %v", truncID(string(p.id)), err)
-			if reopener == nil || !typedStreamEnd(err) {
+			if reopener == nil || !streams.TypedEnd(err) {
 				return
 			}
 			if stream = t.reopenPeer(ctx, p, stream, reopener); stream == nil {
