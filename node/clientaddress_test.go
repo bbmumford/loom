@@ -9,7 +9,9 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/rpc/pb"
 	"github.com/bbmumford/loom/node/handlers"
 	"github.com/bbmumford/loom/pkg/dispatch"
@@ -54,5 +56,60 @@ func TestAnUnprovedCallsClientAddressReachesTheNodeThatServesIt(t *testing.T) {
 	}
 	if got, _ := seen.Load().(string); got != "192.0.2.1" {
 		t.Errorf("the executor saw client address %q, want the origin's 192.0.2.1", got)
+	}
+}
+
+// addressStreamProbe is a stream handler any caller may reach: it sends its
+// opener the client address its context carries, then ends.
+type addressStreamProbe struct{ typedPrincipalProbe }
+
+func (*addressStreamProbe) Name() string          { return "orbtr.test.StreamAddress" }
+func (*addressStreamProbe) Scope() handlers.Scope { return handlers.ScopeNone }
+func (*addressStreamProbe) HandleStream(ctx context.Context, stream handlers.MessageStream) error {
+	return stream.Send([]byte("address=" + dispatch.ClientAddress(ctx)))
+}
+
+// openStreamSession is oneStreamSession reporting itself open, as
+// HWPCaller.OpenNodeStream asks of the session it finds for a node.
+type openStreamSession struct{ oneStreamSession }
+
+func (openStreamSession) IsClosed() bool { return false }
+
+// nodeStreamFinder names node as every node's session, so a stream
+// HWPCaller.OpenNodeStream opens is served by node's server.
+type nodeStreamFinder struct {
+	oneHopFinder
+	node aether.Session
+}
+
+func (f *nodeStreamFinder) MeshSessionForNode(string) (aether.Session, bool) { return f.node, true }
+
+// TestAStreamsClientAddressReachesItsHandlerOverTheMesh: a handler stream that
+// HWPCaller.OpenNodeStream opens to a node, carrying no principal, reaches its
+// handler with the client address the opener's context recorded, as an unproved
+// call reaches its executor with it.
+func TestAStreamsClientAddressReachesItsHandlerOverTheMesh(t *testing.T) {
+	registry := handlers.NewHandlerRegistry()
+	registry.SetPresencePolicy(typedPrincipalScopePolicy())
+	if err := registry.RegisterStream(&addressStreamProbe{}); err != nil {
+		t.Fatalf("RegisterStream: %v", err)
+	}
+	session := openStreamSession{oneStreamSession{server: NewRPCServer(registry), partition: "orbtr"}}
+	caller := dispatch.NewHWPCaller(&nodeStreamFinder{oneHopFinder: oneHopFinder{session: session}, node: session})
+	defer caller.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	stream, err := caller.OpenNodeStream(dispatch.WithClientAddress(ctx, "192.0.2.7"), testNodeIDB, "orbtr.test", "orbtr.test.StreamAddress")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer stream.Close()
+	got, err := stream.Recv(ctx)
+	if err != nil {
+		t.Fatalf("recv: %v", err)
+	}
+	if string(got) != "address=192.0.2.7" {
+		t.Errorf("the stream's handler saw %q, want the opener's address=192.0.2.7", got)
 	}
 }
