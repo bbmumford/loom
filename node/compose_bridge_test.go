@@ -319,7 +319,7 @@ func TestComposeInvokeTaskUsesInjectedAuthValidator(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -347,7 +347,7 @@ func TestComposeInvokeTaskUsesInjectedAuthValidator(t *testing.T) {
 	authenticatedCtx := context.WithValue(context.Background(), composeAuthContextKey{}, true)
 	got = rt.ComposeInvoke(authenticatedCtx, compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("authenticated ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("authenticated ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -499,7 +499,7 @@ func TestComposeInvokeSnapshotsAuthAndResolvedHandlerAtAdmission(t *testing.T) {
 
 	got := <-invoked
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 	select {
@@ -546,7 +546,7 @@ func TestComposeInvokePublishesAndStoresFailedTaskCompletion(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 	handle := string(got.Payload)
@@ -592,7 +592,7 @@ func TestComposeInvokeSnapshotsCompletionObserverAtAdmission(t *testing.T) {
 
 	got := rt.ComposeInvoke(callerCtx, compose.FunctionID(h.Name()), nil)
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	select {
 	case <-h.started:
@@ -636,7 +636,7 @@ func TestComposeInvokeRecordsHandlerPanicBeforeObserverFailure(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), nil)
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -799,7 +799,7 @@ func TestComposeInvokeSnapshotsPayloadBeforeDeferredReturn(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), event)
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	select {
 	case <-h.ran:
@@ -831,7 +831,7 @@ func TestComposeInvokeBoundsInFlightAdmissionAndExportsPressure(t *testing.T) {
 
 	first := rt.ComposeInvoke(callerCtx, compose.FunctionID(h.Name()), nil)
 	if first.Kind != compose.ResultDeferred {
-		t.Fatalf("first ComposeInvoke result = %q, want Deferred", first.Kind)
+		t.Fatalf("first ComposeInvoke result = %d, want Deferred", first.Kind)
 	}
 	select {
 	case <-h.started:
@@ -917,7 +917,7 @@ func TestComposeInvokeTaskUsesHandlerResolvedBeforeAdmission(t *testing.T) {
 		t.Fatal("ComposeInvoke remained blocked after admission released")
 	}
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -943,7 +943,7 @@ func TestComposeInvokeTaskUsesRegistryPartitionScopeGate(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -972,7 +972,7 @@ func TestComposeInvokeTaskUsesIncomingContextAndRegistryMiddleware(t *testing.T)
 	callerDeadline, _ := callerCtx.Deadline()
 	got := rt.ComposeInvoke(callerCtx, compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	rt.wg.Wait()
 
@@ -1040,7 +1040,7 @@ func TestComposeInvokeBackgroundTaskIsCancelledByRuntimeShutdown(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.Name()), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	select {
 	case <-h.started:
@@ -1089,7 +1089,7 @@ func TestComposeInvokeTaskPreservesCallerCancellation(t *testing.T) {
 
 	got := rt.ComposeInvoke(callerCtx, compose.FunctionID(h.Name()), []byte("event"))
 	if got.Kind != compose.ResultDeferred {
-		t.Fatalf("ComposeInvoke result = %q, want Deferred", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Deferred", got.Kind)
 	}
 	select {
 	case <-h.started:
@@ -1125,7 +1125,7 @@ func TestComposeInvokeTaskRejectsAfterRuntimeShutdown(t *testing.T) {
 
 	got := rt.ComposeInvoke(context.Background(), compose.FunctionID(h.name), []byte("event"))
 	if got.Kind != compose.ResultFailure {
-		t.Fatalf("ComposeInvoke result = %q, want Failure", got.Kind)
+		t.Fatalf("ComposeInvoke result = %d, want Failure", got.Kind)
 	}
 	if got := rt.MeshMetrics()["compose_task_in_flight"]; got != int64(0) {
 		t.Fatalf("compose_task_in_flight after shutdown rejection = %#v, want 0", got)
