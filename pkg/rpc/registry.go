@@ -193,8 +193,8 @@ func (r *Registry) routeTaken(stored *Handler, taken map[string]string) error {
 	keys, _ := checkRoutes(stored)
 	for _, k := range keys {
 		for _, held := range []map[string]string{r.routes, taken} {
-			if owner, ok := held[k]; ok && owner != stored.FQN() {
-				return fmt.Errorf("handler %s: route %s is %s's", stored.FQN(), k, owner)
+			if holder, ok := held[k]; ok && holder != stored.FQN() {
+				return fmt.Errorf("handler %s: route %s is %s's", stored.FQN(), k, holder)
 			}
 		}
 	}

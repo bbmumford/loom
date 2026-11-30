@@ -58,8 +58,8 @@ func RegisterAllWithBridge(bridge *Bridge, router chi.Router) {
 	for _, h := range handlers {
 		for _, route := range h.Routes {
 			key := routeMatch(route.Method, route.Pattern)
-			if owner, taken := held[key]; taken {
-				panic(fmt.Sprintf("rpchttp: %s %s, a route of %s, is already served by this router (%s)", route.Method, route.Pattern, h.FQN(), owner))
+			if holder, taken := held[key]; taken {
+				panic(fmt.Sprintf("rpchttp: %s %s, a route of %s, is already served by this router (%s)", route.Method, route.Pattern, h.FQN(), holder))
 			}
 			held[key] = h.FQN()
 		}
