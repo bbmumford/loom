@@ -122,14 +122,11 @@ func newProbeTransport(t *testing.T, localID string) *MeshSwarmTransport {
 	return tr
 }
 
-// probePeerCount reads the attached-peer count under the transport's own lock.
-// Reading t.peers directly races the responder's accept goroutine, which is
-// exactly the goroutine these tests are observing — and -race would be right to
-// flag it.
+// probePeerCount is the number of peers whose swarm stream is in place, read
+// through Peers under the transport's own lock, so it does not race the
+// responder's accept goroutine these tests observe.
 func probePeerCount(tr *MeshSwarmTransport) int {
-	tr.mu.RLock()
-	defer tr.mu.RUnlock()
-	return len(tr.peers)
+	return len(tr.Peers())
 }
 
 // TestSwarmBind_RoleIsDecidedByNodeIDOrder pins the deterministic tie-break, and

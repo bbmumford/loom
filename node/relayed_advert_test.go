@@ -213,8 +213,8 @@ func TestTheAttachCallbackRunsOnEachEndOnceItsSwarmStreamIsInPlace(t *testing.T)
 	ta.OnReceive(func(swarm.NodeID, []byte) { atA.Add(1) })
 	tb.OnReceive(func(swarm.NodeID, []byte) { atB.Add(1) })
 	sent := make(chan error, 2)
-	ta.onStreamAttached(func(id swarm.NodeID) { sent <- ta.Send(id, []byte("from the opener")) })
-	tb.onStreamAttached(func(id swarm.NodeID) { sent <- tb.Send(id, []byte("from the claimer")) })
+	ta.OnStreamAttached(func(id swarm.NodeID) { sent <- ta.Send(id, []byte("from the opener")) })
+	tb.OnStreamAttached(func(id swarm.NodeID) { sent <- tb.Send(id, []byte("from the claimer")) })
 
 	ctx := context.Background()
 	if err := tb.RegisterPeer(ctx, "vl1_aaa", sb); err != nil {

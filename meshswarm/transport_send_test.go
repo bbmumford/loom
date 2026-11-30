@@ -3,7 +3,7 @@
  * Licensed under the MIT License; see LICENSE.
  */
 
-package node
+package meshswarm
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ import (
 // repair a frame it believes was delivered, so "no peer" has to be an error the
 // caller can see. A nil return here is the defect, not a tidy no-op.
 func TestSend_UnregisteredPeerReportsErrorNotNil(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	defer tp.Stop()
 
 	err := tp.Send(swarm.NodeID("never-registered"), []byte("frame"))
@@ -34,7 +34,7 @@ func TestSend_UnregisteredPeerReportsErrorNotNil(t *testing.T) {
 // peer id, otherwise callers cannot distinguish "no such peer" from a genuine
 // transport failure and are pushed back to ignoring every error.
 func TestSend_UnregisteredPeerErrorIsMatchableAndIdentifiesPeer(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	defer tp.Stop()
 
 	err := tp.Send(swarm.NodeID("peer-abcdef"), []byte("frame"))
@@ -52,7 +52,7 @@ func TestSend_UnregisteredPeerErrorIsMatchableAndIdentifiesPeer(t *testing.T) {
 // this pins the empty case so the error-joining change cannot start inventing
 // failures for an idle transport.
 func TestBroadcast_NoPeersIsNotAnError(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	defer tp.Stop()
 
 	if err := tp.Broadcast([]byte("frame")); err != nil {
@@ -64,12 +64,12 @@ func TestBroadcast_NoPeersIsNotAnError(t *testing.T) {
 // AcceptStreamByID(100) fails: present in the map, no stream. Broadcast must
 // report it rather than skipping it, which is what `if p.stream != nil` did.
 func TestBroadcast_StreamlessPeerIsReportedNotSkipped(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	defer tp.Stop()
 
 	// Attach a peer with no stream, mirroring the failed-accept state.
 	tp.mu.Lock()
-	tp.peers[swarm.NodeID("streamless")] = &meshSwarmPeer{id: swarm.NodeID("streamless")}
+	tp.peers[swarm.NodeID("streamless")] = &peerState{id: swarm.NodeID("streamless")}
 	tp.mu.Unlock()
 
 	err := tp.Broadcast([]byte("frame"))

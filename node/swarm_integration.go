@@ -462,7 +462,7 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 	// accept one.
 	rtCtx := rt.Context()
 
-	tport.onStreamReopened(func(peerID swarm.NodeID) { node.ProbePeer(peerID) })
+	tport.OnStreamReopened(func(peerID swarm.NodeID) { node.ProbePeer(peerID) })
 
 	// Event-driven convergence once a peer's swarm stream is in place, on both
 	// ends of the session: a full-topic Merkle anti-entropy probe at the peer, so
@@ -474,7 +474,7 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 	// passing on. The stream, not the session hook, starts both, because the end
 	// claiming the stream (the higher NodeID, RegisterPeer) binds it after the hook
 	// has returned, and a frame sent before then finds no stream.
-	tport.onStreamAttached(func(peerID swarm.NodeID) {
+	tport.OnStreamAttached(func(peerID swarm.NodeID) {
 		node.ProbePeer(peerID)
 		publisher.PublishNow()
 	})
@@ -496,7 +496,7 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 				}
 				log.Printf("[SWARM] SessionHook: RegisterPeer ok peer=%s", truncID(nodeID))
 				// The join's probe and republish start once the swarm stream
-				// is in place (onStreamAttached above).
+				// is in place (OnStreamAttached above).
 				//
 				// Direct-path route advertisement. Without this, the route
 				// engine subscribes to fleet.route advertisements but

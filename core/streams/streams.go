@@ -65,8 +65,8 @@ const ApplicationBand uint64 = 100
 // claimed by the higher with AcceptStreamByID, so both ends must agree on
 // the number: a change here is a wire change.
 const (
-	// StreamSwarm carries the swarm protocol (node/swarm_transport.go
-	// RegisterPeer and swarmStreamConfig).
+	// StreamSwarm carries the swarm protocol (meshswarm's Transport.RegisterPeer
+	// and StreamConfig).
 	StreamSwarm uint64 = 100
 	// StreamMeshDB carries the mesh database transport
 	// (node/meshdb_transport.go): one yamux session per peer pair, whose

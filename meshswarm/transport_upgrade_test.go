@@ -3,7 +3,7 @@
  * Licensed under the MIT License; see LICENSE.
  */
 
-package node
+package meshswarm
 
 import (
 	"context"
@@ -24,14 +24,14 @@ import (
 // then carried zero data until the stall detector reverted it. The fix guards
 // the teardown on instance identity (unregisterPeerInstance).
 func TestUnregisterPeerInstance_StaleTeardownKeepsReplacement(t *testing.T) {
-	tr := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tr := New(swarm.NodeID("self"))
 	defer tr.Stop()
 	id := swarm.NodeID("peerX")
 
 	_, c1 := context.WithCancel(context.Background())
-	oldWS := &meshSwarmPeer{id: id, cancel: c1}
+	oldWS := &peerState{id: id, cancel: c1}
 	_, c2 := context.WithCancel(context.Background())
-	newNoise := &meshSwarmPeer{id: id, cancel: c2}
+	newNoise := &peerState{id: id, cancel: c2}
 
 	var leaveFired []swarm.NodeID
 	tr.mu.Lock()

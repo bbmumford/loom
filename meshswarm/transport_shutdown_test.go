@@ -3,7 +3,7 @@
  * Licensed under the MIT License; see LICENSE.
  */
 
-package node
+package meshswarm
 
 import (
 	"context"
@@ -53,7 +53,7 @@ func (s *fakeStream) Close() error {
 
 func (s *fakeStream) Reset(aether.ResetReason) error       { return nil }
 func (s *fakeStream) SetPriority(weight uint8, dep uint64) {}
-func (s *fakeStream) Config() aether.StreamConfig          { return swarmStreamConfig() }
+func (s *fakeStream) Config() aether.StreamConfig          { return StreamConfig() }
 func (s *fakeStream) IsOpen() bool                         { return true }
 func (s *fakeStream) Conn() net.Conn                       { return nil }
 
@@ -66,7 +66,7 @@ func (s *fakeStream) Conn() net.Conn                       { return nil }
 // engine afterwards. This is the same defect class as swarm's own blocker 1
 // ("join its goroutines"), on the loom side of the seam.
 func TestStopJoinsReadLoopsBeforeReturning(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 
 	inCallback := make(chan struct{})
 	release := make(chan struct{})
@@ -131,7 +131,7 @@ func TestStopJoinsReadLoopsBeforeReturning(t *testing.T) {
 // Stop must stay safe to call twice — the shutdown path is reached from both
 // the runtime teardown and deferred cleanups.
 func TestStopIsIdempotent(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	st := newFakeStream(100)
 	tp.AcceptPeer(swarm.NodeID("peer-1"), nil, st)
 
@@ -153,7 +153,7 @@ func TestStopIsIdempotent(t *testing.T) {
 // wg.Add against the wg.Wait already in progress, which the race detector
 // reports and the runtime may panic on.
 func TestAttachAfterStopIsRefused(t *testing.T) {
-	tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	tp := New(swarm.NodeID("self"))
 	tp.Stop()
 
 	st := newFakeStream(100)
@@ -181,8 +181,8 @@ func TestAttachAfterStopIsRefused(t *testing.T) {
 // then reports "not registered" and the δ-CRDT pump never writes to the new
 // session. That suppression lived only in a comment.
 func TestJoinLeavePairingAcrossTeardownPaths(t *testing.T) {
-	newTransport := func() (*MeshSwarmTransport, *[]string, *sync.Mutex) {
-		tp := NewMeshSwarmTransport(swarm.NodeID("self"))
+	newTransport := func() (*Transport, *[]string, *sync.Mutex) {
+		tp := New(swarm.NodeID("self"))
 		var mu sync.Mutex
 		var events []string
 		tp.OnPeerJoin(func(id swarm.NodeID) {
