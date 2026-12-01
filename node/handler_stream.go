@@ -34,9 +34,10 @@ const handlerStreamOpenWait = 30 * time.Second
 // caller's principal, which is judged as an RPC's is: against the transport
 // partition the session bound, by the consumer's admitter, so a stream admits
 // nobody an RPC would refuse. The client address the opener's edge verified
-// (dispatch.ClientAddressKey) is lifted onto the handler's context after the
-// principal is bound, as handleRequest lifts it for a call, so a stream handler
-// limited by client address charges the visitor the edge served. A principal
+// (dispatch.ClientAddressKey) and the payer it resolved (dispatch.PayerKey) are
+// lifted onto the handler's context after the principal is bound, as
+// handleRequest lifts them for a call, so a stream handler limited by client
+// address or by account charges the visitor and the account the edge charged. A principal
 // refused, or a handler refused by
 // DispatchStream's scope check, answers one failed pb.RPCResponse stamped with the
 // refusal's kind and the stream closes before the handler runs. Once the handler first uses the stream it is
@@ -84,6 +85,7 @@ func (s *RPCServer) serveHandlerStream(ctx context.Context, stream aether.Stream
 		ctx = trace.WithID(ctx, req.TraceId)
 	}
 	ctx = withClientAddress(ctx, req)
+	ctx = withPayer(ctx, req)
 	adapter.ctx = ctx
 	adapter.finish(s.registry.DispatchStream(ctx, req.Handler, adapter))
 }

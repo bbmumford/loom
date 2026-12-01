@@ -1284,8 +1284,9 @@ func (c *HWPCaller) CallNode(ctx context.Context, nodeID, role, method string, p
 
 // buildRPCRequestCtx is the ctx-aware variant of buildRPCRequest. It copies
 // the opClass hint (WithOpClass) to req.Context["opClass"], which the
-// receiver's stream priority reads, and projects the caller's sealed
-// principal onto req.Principal.
+// receiver's stream priority reads, the client address and the payer the edge
+// recorded (ClientAddress, Payer) to their keys, and projects the caller's
+// sealed principal onto req.Principal.
 func buildRPCRequestCtx(ctx context.Context, role, method string, payload []byte, remaining time.Duration, gradeTimeout ...time.Duration) *pb.RPCRequest {
 	timeout := callerRequestTTL
 	if len(gradeTimeout) > 0 && gradeTimeout[0] > 0 {
@@ -1301,6 +1302,9 @@ func buildRPCRequestCtx(ctx context.Context, role, method string, payload []byte
 	}
 	if address := ClientAddress(ctx); address != "" {
 		rpcCtx[ClientAddressKey] = address
+	}
+	if payer := Payer(ctx); payer != "" {
+		rpcCtx[PayerKey] = payer
 	}
 	var wirePrincipal *pb.AuthenticatedPrincipal
 	if principal, ok := rpcscope.AuthenticatedPrincipalFromContext(ctx); ok {
