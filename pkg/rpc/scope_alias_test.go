@@ -52,13 +52,17 @@ func TestScopeAlias_HandlersEqualsRPC(t *testing.T) {
 func TestScopeAlias_TypeIdentity(t *testing.T) {
 	// Round-trip each canonical value through both aliases; if the
 	// aliases diverge, the assignments fail to compile.
-	var s ScopeTag = handlers.ScopePartition
-	var h handlers.Scope = ScopePartition
-	var c scope.ScopeTag = ScopePartition
+	s := typed[ScopeTag](handlers.ScopePartition)
+	h := typed[handlers.Scope](ScopePartition)
+	c := typed[scope.ScopeTag](ScopePartition)
 	if s != h || h != c || c != ScopePartition {
 		t.Fatalf("Profile scope failed identity round-trip: rpc=%q handlers=%q scope=%q", s, h, c)
 	}
 }
+
+// typed returns v as a T: an argument of any other defined type does not
+// compile, which is what the round-trip above relies on.
+func typed[T any](v T) T { return v }
 
 // TestScopeAlias_ProfileEnforceScopeParity: a handler declared with
 // rpc.ScopePartition MUST receive the same enforcement whether it dispatches

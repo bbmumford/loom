@@ -33,12 +33,18 @@ func TestLADFileCarriesTheLADKind(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE kept(v TEXT); INSERT INTO kept VALUES ('x')`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	db, err = openLADFile(ctx, dir, key)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer db.Close()
+	defer func(check func() error) {
+		if err := check(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	}(db.Close)
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM kept`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the reopened LAD file lost its rows: n=%d err=%v", n, err)
@@ -59,7 +65,11 @@ func TestLADFileOfAnotherIdentityIsRebuilt(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			defer db.Close()
+			defer func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("db.Close: %v", err)
+				}
+			}()
 			_, err = db.Exec(`CREATE TABLE old(v TEXT)`)
 			return err
 		}},
@@ -68,7 +78,11 @@ func TestLADFileOfAnotherIdentityIsRebuilt(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			defer db.Close()
+			defer func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("db.Close: %v", err)
+				}
+			}()
 			_, err = db.Exec(`CREATE TABLE old(v TEXT)`)
 			return err
 		}},
@@ -83,7 +97,11 @@ func TestLADFileOfAnotherIdentityIsRebuilt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("openLADFile over a file of another identity: %v", err)
 			}
-			defer db.Close()
+			defer func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("db.Close: %v", err)
+				}
+			}()
 			var n int
 			if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name = 'old'`).Scan(&n); err != nil || n != 0 {
 				t.Fatalf("the file of another identity was kept: n=%d err=%v", n, err)

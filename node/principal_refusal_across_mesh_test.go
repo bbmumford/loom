@@ -161,8 +161,14 @@ func TestAFarRefusalOfTheCallersPrincipalProxiedByTheBridgeAnswers403(t *testing
 	op := answeringOp()
 	caller := farBinding(t, op, typedPrincipalValidator{}, "p-other")
 	previous := dispatch.GetCaller()
-	dispatch.SetCaller(caller)
-	t.Cleanup(func() { dispatch.SetCaller(previous) })
+	if err := dispatch.SetCaller(caller); err != nil {
+		t.Fatalf("dispatch.SetCaller: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := dispatch.SetCaller(previous); err != nil {
+			t.Errorf("dispatch.SetCaller: %v", err)
+		}
+	})
 
 	bridge := proxyFor(t, op)
 	router := chi.NewRouter()
@@ -176,7 +182,11 @@ func TestAFarRefusalOfTheCallersPrincipalProxiedByTheBridgeAnswers403(t *testing
 	if err != nil {
 		t.Fatalf("post: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Errorf("resp.Body.Close: %v", err)
+		}
+	}()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("the bridge answered %d %s; want 403", resp.StatusCode, body)

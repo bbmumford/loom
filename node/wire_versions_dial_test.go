@@ -43,7 +43,11 @@ func loopbackTCP(t *testing.T) (near, far net.Conn) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if err := ln.Close(); err != nil {
+			t.Errorf("ln.Close: %v", err)
+		}
+	}()
 	near, err = net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -315,7 +319,11 @@ func TestSetupMeshSessionWaitsForTheChosenSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SetupMeshSession: %v", err)
 		}
-		defer sess.Close()
+		defer func() {
+			if err := sess.Close(); err != nil {
+				t.Errorf("sess.Close: %v", err)
+			}
+		}()
 		set, ok := aether.SessionWireVersions(sess)
 		if !ok || !set.Equal(loomNegotiatedSet()) {
 			t.Fatalf("chosen set %v, want %v", set, loomNegotiatedSet())

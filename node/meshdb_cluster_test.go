@@ -30,7 +30,11 @@ func freeUDPPort(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() {
+		if err := c.Close(); err != nil {
+			t.Errorf("c.Close: %v", err)
+		}
+	}()
 	return c.LocalAddr().(*net.UDPAddr).Port
 }
 

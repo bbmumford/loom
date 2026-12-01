@@ -89,7 +89,7 @@ func TestTransportPriorityIsHigherIsBetterAndRanksNoiseUDPFirst(t *testing.T) {
 	http := transportPriority("http")
 	unknown := transportPriority("smoke-signal")
 
-	if !(udp > ws && ws > grpc && grpc > http && http > unknown) {
+	if udp <= ws || ws <= grpc || grpc <= http || http <= unknown {
 		t.Fatalf("priority order is udp=%d ws=%d grpc=%d http=%d unknown=%d — "+
 			"onRecord sorts with `>` (higher first), so this ordering decides "+
 			"which transport is dialled first", udp, ws, grpc, http, unknown)

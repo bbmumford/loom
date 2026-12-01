@@ -59,7 +59,11 @@ func TestProvedTLSDial_ASeedProvingAnotherNodeIsRefused(t *testing.T) {
 	rt := &Runtime{identity: &NodeIdentity{NodeID: "vl1_local"}}
 
 	ours, theirs := net.Pipe()
-	defer theirs.Close()
+	defer func() {
+		if err := theirs.Close(); err != nil {
+			t.Errorf("theirs.Close: %v", err)
+		}
+	}()
 	conn, err := rt.provedTLSDial("vl1_dialled", "seed.example", &bootstrapDialResult{conn: ours, nodeID: "vl1_other"})
 	if err == nil || conn != nil {
 		t.Fatalf("a seed proving another node gave conn %v, err %v; want a refusal", conn, err)
@@ -70,8 +74,16 @@ func TestProvedTLSDial_ASeedProvingAnotherNodeIsRefused(t *testing.T) {
 	}
 
 	ours2, theirs2 := net.Pipe()
-	defer theirs2.Close()
-	defer ours2.Close()
+	defer func() {
+		if err := theirs2.Close(); err != nil {
+			t.Errorf("theirs2.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := ours2.Close(); err != nil {
+			t.Errorf("ours2.Close: %v", err)
+		}
+	}()
 	conn, err = rt.provedTLSDial("vl1_dialled", "seed.example", &bootstrapDialResult{conn: ours2, nodeID: "VL1_Dialled"})
 	if err != nil {
 		t.Fatalf("a seed proving the dialled node was refused: %v", err)

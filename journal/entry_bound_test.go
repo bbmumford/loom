@@ -26,7 +26,11 @@ func corruptTail(t *testing.T) (*FileJournal, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { j.Close() })
+	t.Cleanup(func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	})
 	if _, err := j.Append(context.Background(), rec("t.a", "n1", 100, "one", false)); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +140,11 @@ func TestAppendRefusesAnEntryNoReaderWouldRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer re.Close()
+	defer func() {
+		if err := re.Close(); err != nil {
+			t.Errorf("re.Close: %v", err)
+		}
+	}()
 	ch, err := re.ReplayUntil(ctx, 0, 100, nil)
 	if err != nil {
 		t.Fatal(err)

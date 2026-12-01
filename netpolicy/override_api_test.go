@@ -31,7 +31,9 @@ func TestOverrideAPI_SetGetClear(t *testing.T) {
 	rr = httptest.NewRecorder()
 	api.ServeHTTP(rr, httptest.NewRequest("GET", "/mesh/netpolicy/override/peer-flaky", nil))
 	var got NetworkProfile
-	json.Unmarshal(rr.Body.Bytes(), &got)
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
 	if got.RumorFanout != 1 {
 		t.Fatalf("GET must return the override (fanout 1), got %d", got.RumorFanout)
 	}
@@ -39,7 +41,9 @@ func TestOverrideAPI_SetGetClear(t *testing.T) {
 	// A peer with no override gets the global profile.
 	rr = httptest.NewRecorder()
 	api.ServeHTTP(rr, httptest.NewRequest("GET", "/mesh/netpolicy/override/peer-other", nil))
-	json.Unmarshal(rr.Body.Bytes(), &got)
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
 	if got.RumorFanout != p.Profile().RumorFanout {
 		t.Fatalf("un-overridden peer must get the global profile, got fanout %d", got.RumorFanout)
 	}
@@ -52,7 +56,9 @@ func TestOverrideAPI_SetGetClear(t *testing.T) {
 	}
 	rr = httptest.NewRecorder()
 	api.ServeHTTP(rr, httptest.NewRequest("GET", "/mesh/netpolicy/override/peer-flaky", nil))
-	json.Unmarshal(rr.Body.Bytes(), &got)
+	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+		t.Fatalf("json.Unmarshal: %v", err)
+	}
 	if got.RumorFanout != p.Profile().RumorFanout {
 		t.Fatalf("cleared peer must revert to the global profile, got fanout %d", got.RumorFanout)
 	}

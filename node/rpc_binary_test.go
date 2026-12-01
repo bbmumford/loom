@@ -128,7 +128,9 @@ func TestBinaryRPCPingHandler(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	go server.ServeSession(ctx, serverSess)
+	// ServeSession returns once the deferred cancel ends ctx, and that
+	// cancellation is its only error here.
+	go func() { _ = server.ServeSession(ctx, serverSess) }()
 
 	// Send ping request
 	pingPayload, _ := json.Marshal(map[string]string{"message": "hello"})
@@ -170,7 +172,9 @@ func TestBinaryRPCRegistryDispatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	go server.ServeSession(ctx, serverSess)
+	// ServeSession returns once the deferred cancel ends ctx, and that
+	// cancellation is its only error here.
+	go func() { _ = server.ServeSession(ctx, serverSess) }()
 
 	payload := []byte(`{"data":"test-payload"}`)
 	sendRequest(t, ctx, client, &pb.RPCRequest{
@@ -199,7 +203,9 @@ func TestBinaryRPCUnknownHandler(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	go server.ServeSession(ctx, serverSess)
+	// ServeSession returns once the deferred cancel ends ctx, and that
+	// cancellation is its only error here.
+	go func() { _ = server.ServeSession(ctx, serverSess) }()
 
 	sendRequest(t, ctx, client, &pb.RPCRequest{
 		Id:      "bad-1",
@@ -227,7 +233,9 @@ func TestBinaryRPCMultipleRequests(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	go server.ServeSession(ctx, serverSess)
+	// ServeSession returns once the deferred cancel ends ctx, and that
+	// cancellation is its only error here.
+	go func() { _ = server.ServeSession(ctx, serverSess) }()
 
 	// Send 5 sequential requests on the same session
 	for i := 0; i < 5; i++ {

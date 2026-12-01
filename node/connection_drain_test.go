@@ -352,7 +352,8 @@ func TestDrainKeyDistinguishesItsTwoComponents(t *testing.T) {
 		t.Fatal("drainKey is symmetric — peer/transport pairs collide and one " +
 			"drain would cancel another")
 	}
-	if drainKey(testNodeIDB, "websocket") != drainKey(testNodeIDB, "websocket") {
+	first, second := drainKey(testNodeIDB, "websocket"), drainKey(testNodeIDB, "websocket")
+	if first != second {
 		t.Fatal("drainKey is not deterministic")
 	}
 }

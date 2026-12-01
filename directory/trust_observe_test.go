@@ -79,7 +79,11 @@ func trustDir(t *testing.T, policy ports.TrustPolicy, observe bool) *SwarmDirect
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { j.Close() })
+	t.Cleanup(func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	})
 	d, err := newSwarmDirectory(context.Background(), j, policy, observe)
 	if err != nil {
 		t.Fatal(err)

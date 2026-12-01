@@ -164,7 +164,7 @@ func TestSelfHealthMonitor_MarksOnLaggingAndClearsOnHealthy(t *testing.T) {
 	m.reflectToRegistry(h)
 
 	snap := reg.Snapshot()
-	if snap.Entries == nil || len(snap.Entries) == 0 {
+	if len(snap.Entries) == 0 {
 		t.Fatalf("expected marked subsystems after lagging tick; got empty")
 	}
 	seen := map[health.SubsystemID]bool{}

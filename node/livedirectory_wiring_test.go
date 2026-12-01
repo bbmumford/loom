@@ -41,7 +41,11 @@ func TestSeamMatchesDirectCacheReads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer ld.Close()
+			defer func() {
+				if err := ld.Close(); err != nil {
+					t.Errorf("ld.Close: %v", err)
+				}
+			}()
 
 			for i, nodeID := range []string{"node-a", "node-b", "node-c"} {
 				roles := []string{"auth"}

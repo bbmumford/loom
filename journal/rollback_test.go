@@ -47,7 +47,9 @@ func breakWrites(t *testing.T, j *FileJournal, path string) func() {
 		j.mu.Lock()
 		j.f = writable
 		j.mu.Unlock()
-		ro.Close()
+		if err := ro.Close(); err != nil {
+			t.Errorf("ro.Close: %v", err)
+		}
 	}
 }
 
@@ -59,7 +61,11 @@ func TestFailedAppendRollsBackAndLeavesNoWatermarkGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	rec := func(n string) ports.Record {
 		return ports.Record{Topic: ports.Topic("fleet.peer"), NodeID: ports.NodeID(n)}
@@ -131,7 +137,11 @@ func TestFailedBatchAppendExposesNoPartialBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	rec := func(n string) ports.Record {
 		return ports.Record{Topic: ports.Topic("fleet.peer"), NodeID: ports.NodeID(n)}
@@ -190,7 +200,11 @@ func TestEmptyBatchIsANoOp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	w, err := j.Append(ctx, ports.Record{
 		Topic: ports.Topic("fleet.peer"), NodeID: ports.NodeID("n1"),
@@ -232,7 +246,11 @@ func TestRollbackUndoesPartiallyStagedWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	rec := func(n string) ports.Record {
 		return ports.Record{Topic: ports.Topic("fleet.peer"), NodeID: ports.NodeID(n)}
@@ -390,7 +408,11 @@ func TestUnfsyncedStagedBytesAreResurrectedOnReopenWithoutRollback(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j2.Close()
+	defer func() {
+		if err := j2.Close(); err != nil {
+			t.Errorf("j2.Close: %v", err)
+		}
+	}()
 
 	head2, err := j2.Head(ctx)
 	if err != nil {

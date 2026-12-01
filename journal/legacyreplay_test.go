@@ -61,7 +61,11 @@ func TestReplaysJournalWrittenBeforeKeyExisted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open refused a journal written by the previous loom: %v", err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	head, err := j.Head(ctx)

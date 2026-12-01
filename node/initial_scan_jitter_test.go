@@ -17,7 +17,8 @@ import (
 func TestInitialScanJitter_BoundedDeterministicSpread(t *testing.T) {
 	// Deterministic: same ID → same jitter.
 	id := "vl1_anchor_example_node"
-	if initialScanJitter(id) != initialScanJitter(id) {
+	first, second := initialScanJitter(id), initialScanJitter(id)
+	if first != second {
 		t.Fatal("jitter is not deterministic for a fixed node ID")
 	}
 

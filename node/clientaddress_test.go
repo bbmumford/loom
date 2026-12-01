@@ -104,7 +104,11 @@ func TestAStreamsClientAddressReachesItsHandlerOverTheMesh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	defer stream.Close()
+	defer func() {
+		if err := stream.Close(); err != nil {
+			t.Errorf("stream.Close: %v", err)
+		}
+	}()
 	got, err := stream.Recv(ctx)
 	if err != nil {
 		t.Fatalf("recv: %v", err)

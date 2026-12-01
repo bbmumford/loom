@@ -24,7 +24,11 @@ func TestProjectionKeepsEveryKeyedSlotOfANode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	d, err := NewSwarmDirectory(ctx, j, nil)
@@ -72,7 +76,11 @@ func TestFingerprintStableAcrossManyKeysOfOneNode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	d, err := NewSwarmDirectory(ctx, j, nil)
@@ -124,7 +132,11 @@ func TestFingerprintDistinguishesDirectoriesDifferingOnlyByKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer j.Close()
+		defer func() {
+			if err := j.Close(); err != nil {
+				t.Errorf("j.Close: %v", err)
+			}
+		}()
 		d, err := NewSwarmDirectory(ctx, j, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -198,7 +210,11 @@ func TestProjectionUnchangedForKeylessRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	d, err := NewSwarmDirectory(ctx, j, nil)

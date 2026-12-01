@@ -121,7 +121,11 @@ func postThroughBridge(t *testing.T, bridge *rpchttp.Bridge, fqn string) (int, s
 	if err != nil {
 		t.Fatalf("post: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Errorf("resp.Body.Close: %v", err)
+		}
+	}()
 	body, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(body)
 }
@@ -154,8 +158,14 @@ func TestAFarRefusalProxiedByTheBridgeAnswers403(t *testing.T) {
 			op := deniedOp(rpc.ScopeNone, tc.answer)
 			caller := farServing(t, op)
 			previous := dispatch.GetCaller()
-			dispatch.SetCaller(caller)
-			t.Cleanup(func() { dispatch.SetCaller(previous) })
+			if err := dispatch.SetCaller(caller); err != nil {
+				t.Fatalf("dispatch.SetCaller: %v", err)
+			}
+			t.Cleanup(func() {
+				if err := dispatch.SetCaller(previous); err != nil {
+					t.Errorf("dispatch.SetCaller: %v", err)
+				}
+			})
 
 			status, body := postThroughBridge(t, proxyFor(t, op), op.FQN())
 			if status != tc.status {

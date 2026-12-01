@@ -85,7 +85,11 @@ func newLADDirectory(t *testing.T) (*LADDirectory, *ladcache.DirectoryCache) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("d.Close: %v", err)
+		}
+	})
 	return d, c
 }
 

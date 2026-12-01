@@ -115,7 +115,11 @@ func joinDeltaPeers(t *testing.T, dialler, accepter *Runtime) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if err := ln.Close(); err != nil {
+			t.Errorf("ln.Close: %v", err)
+		}
+	}()
 	near, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)

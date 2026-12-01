@@ -43,7 +43,11 @@ func TestAHandlerStreamsFailureCarriesTheHTTPStreamsFields(t *testing.T) {
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
-			defer stream.Close()
+			defer func() {
+				if err := stream.Close(); err != nil {
+					t.Errorf("stream.Close: %v", err)
+				}
+			}()
 			if _, err := stream.Recv(ctx); err != nil {
 				t.Fatalf("first frame: %v", err)
 			}

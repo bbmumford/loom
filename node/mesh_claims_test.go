@@ -29,12 +29,20 @@ func TestAMeshSessionHoldsItsClaimedStreamsForALateClaimant(t *testing.T) {
 	peerOpts := aether.DefaultSessionOptions()
 	peerOpts.WireVersions = meshWireVersions(nil)
 	peer := adapter.NewTCPSession(far, other.identity.NodeID, rt.identity.NodeID, aether.ProtoTCP, peerOpts)
-	defer peer.Close()
+	defer func() {
+		if err := peer.Close(); err != nil {
+			t.Errorf("peer.Close: %v", err)
+		}
+	}()
 	sess, err := rt.SetupMeshSession(ctx, near, string(other.identity.NodeID), ProtoWebSocket, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sess.Close()
+	defer func() {
+		if err := sess.Close(); err != nil {
+			t.Errorf("sess.Close: %v", err)
+		}
+	}()
 
 	taken := make(chan uint64, 16)
 	go func() {

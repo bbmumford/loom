@@ -43,7 +43,7 @@ func TestGossipBounds_MatchesProfileTriple(t *testing.T) {
 		t.Fatalf("bounds must equal the profile triple: got %v/%v/%v", base, min, max)
 	}
 	// Ordering invariant the adaptive interval relies on: min <= base <= max.
-	if !(min <= base && base <= max) {
+	if base < min || base > max {
 		t.Fatalf("bounds must be ordered min<=base<=max: %v/%v/%v", min, base, max)
 	}
 
@@ -54,7 +54,7 @@ func TestGossipBounds_MatchesProfileTriple(t *testing.T) {
 	if cBase != cell.GossipBase || cMin != cell.GossipMin || cMax != cell.GossipMax {
 		t.Fatalf("bounds must follow the profile to cellular: %v/%v/%v", cBase, cMin, cMax)
 	}
-	if !(cBase > base && cMax >= max) {
+	if cBase <= base || cMax < max {
 		t.Fatal("cellular envelope must be wider than ethernet")
 	}
 

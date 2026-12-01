@@ -118,12 +118,24 @@ func TestMeshResume_SetupMeshSessionCountsBothDirections(t *testing.T) {
 	// selects the byte-stream adapter on the near end.
 	for _, initiator := range []bool{true, true, false} {
 		c1, c2 := net.Pipe()
-		defer c1.Close()
-		defer c2.Close()
+		defer func() {
+			if err := c1.Close(); err != nil {
+				t.Errorf("c1.Close: %v", err)
+			}
+		}()
+		defer func() {
+			if err := c2.Close(); err != nil {
+				t.Errorf("c2.Close: %v", err)
+			}
+		}()
 		opts := aether.DefaultSessionOptions()
 		opts.WireVersions = meshWireVersions(nil)
 		far := adapter.NewTCPSession(c2, peer.identity.NodeID, rt.identity.NodeID, aether.ProtoTCP, opts)
-		defer far.Close()
+		defer func() {
+			if err := far.Close(); err != nil {
+				t.Errorf("far.Close: %v", err)
+			}
+		}()
 
 		sess, err := rt.SetupMeshSession(ctx, c1, string(peer.identity.NodeID),
 			ProtoWebSocket, initiator)
@@ -133,7 +145,11 @@ func TestMeshResume_SetupMeshSessionCountsBothDirections(t *testing.T) {
 		if sess == nil {
 			t.Fatalf("SetupMeshSession(initiator=%v) returned a nil session", initiator)
 		}
-		defer sess.Close()
+		defer func() {
+			if err := sess.Close(); err != nil {
+				t.Errorf("sess.Close: %v", err)
+			}
+		}()
 	}
 
 	gotInit := atomic.LoadUint64(&meshInitiatorSessions) - beforeInit
@@ -182,8 +198,12 @@ func TestMeshResume_CountersDoNotMoveWithoutASession(t *testing.T) {
 	rt.SetSessionOptions(rt.SessionOptions())
 	_ = mapProtocol(ProtoNoiseUDP)
 	c1, c2 := net.Pipe()
-	c1.Close()
-	c2.Close()
+	if err := c1.Close(); err != nil {
+		t.Fatalf("c1.Close: %v", err)
+	}
+	if err := c2.Close(); err != nil {
+		t.Fatalf("c2.Close: %v", err)
+	}
 
 	if got := atomic.LoadUint64(&meshInitiatorSessions) - beforeInit; got != 0 {
 		t.Errorf("NEGATIVE CONTROL FAILED: mesh_initiator_sessions moved by %d "+

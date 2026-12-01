@@ -53,7 +53,11 @@ func TestAppendReplayRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	w1, err := j.Append(ctx, rec("t.a", "n1", 100, "one", false))
 	if err != nil {
@@ -99,14 +103,20 @@ func TestRestartRecovery(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	j.Close()
+	if err := j.Close(); err != nil {
+		t.Fatalf("j.Close: %v", err)
+	}
 
 	// Reopen: head and contents must be identical to an uninterrupted run.
 	j2, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j2.Close()
+	defer func() {
+		if err := j2.Close(); err != nil {
+			t.Errorf("j2.Close: %v", err)
+		}
+	}()
 	head, err := j2.Head(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +138,9 @@ func TestTornTailTruncated(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _ = j.Append(ctx, rec("t.a", "n1", 1, "keep", false))
-	j.Close()
+	if err := j.Close(); err != nil {
+		t.Fatalf("j.Close: %v", err)
+	}
 
 	// Simulate a crash mid-append: garbage tail bytes.
 	path := filepath.Join(dir, "loom-journal.log")
@@ -136,14 +148,22 @@ func TestTornTailTruncated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.Write([]byte{0x00, 0x00, 0x00, 0xFF, 0x01})
-	f.Close()
+	if _, err := f.Write([]byte{0x00, 0x00, 0x00, 0xFF, 0x01}); err != nil {
+		t.Fatalf("f.Write: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("f.Close: %v", err)
+	}
 
 	j2, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j2.Close()
+	defer func() {
+		if err := j2.Close(); err != nil {
+			t.Errorf("j2.Close: %v", err)
+		}
+	}()
 	head, _ := j2.Head(ctx)
 	if head != 1 {
 		t.Fatalf("head after torn tail = %d, want 1", head)
@@ -160,7 +180,11 @@ func TestReplayHistoryThenLiveNoGapNoDup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	for i := 1; i <= 5; i++ {
 		if _, err := j.Append(ctx, rec("t.a", "n1", uint64(i), string(rune('a'+i-1)), false)); err != nil {
@@ -194,7 +218,11 @@ func TestReplayTopicFilter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	_, _ = j.Append(ctx, rec("t.keep", "n1", 1, "k1", false))
 	_, _ = j.Append(ctx, rec("t.skip", "n1", 2, "s1", false))
 	_, _ = j.Append(ctx, rec("t.keep", "n2", 3, "k2", false))
@@ -217,7 +245,11 @@ func TestCompactRetainsLatestPerSlotAndTombstones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 
 	// n1: two versions then final state at w3. n2: live then TOMBSTONE at w4.
 	_, _ = j.Append(ctx, rec("t.a", "n1", 1, "n1-old", false))
@@ -263,7 +295,11 @@ func TestSnapshotIsPointInTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	_, _ = j.Append(ctx, rec("t.a", "n1", 1, "in-snapshot", false))
 
 	snap, err := j.Snapshot(ctx)
@@ -280,7 +316,9 @@ func TestSnapshotIsPointInTime(t *testing.T) {
 	if _, err := data.ReadFrom(snap); err != nil {
 		t.Fatal(err)
 	}
-	snap.Close()
+	if err := snap.Close(); err != nil {
+		t.Fatalf("snap.Close: %v", err)
+	}
 	buf := data.Bytes()
 	for len(buf) >= 8 {
 		length := int(uint32(buf[0])<<24 | uint32(buf[1])<<16 | uint32(buf[2])<<8 | uint32(buf[3]))

@@ -458,7 +458,9 @@ func TestExecutorCarriesExactGatewayPrincipalFromBackgroundContext(t *testing.T)
 	}
 	gatewayCtx, cancelGateway := context.WithCancel(context.Background())
 	defer cancelGateway()
-	gw.Start(gatewayCtx)
+	if err := gw.Start(gatewayCtx); err != nil {
+		t.Fatalf("gw.Start: %v", err)
+	}
 	offer := <-gw.Offers()
 	if offer.Task == admitted {
 		t.Fatal("offer exposed the caller-owned task pointer")
@@ -603,7 +605,9 @@ func TestExecutorRetainsAuthorizationLeaseThroughHandlerDispatch(t *testing.T) {
 
 	gatewayCtx, cancelGateway := context.WithCancel(context.Background())
 	defer cancelGateway()
-	gw.Start(gatewayCtx)
+	if err := gw.Start(gatewayCtx); err != nil {
+		t.Fatalf("gw.Start: %v", err)
+	}
 	offer := <-gw.Offers()
 	gw.BidSink() <- meshtask.Bid{
 		TaskID:        offer.Task.ID,

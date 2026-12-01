@@ -115,7 +115,11 @@ func (j rawJoiner) join(t *testing.T, host string, roots *x509.CertPool) (int, b
 	if err != nil {
 		t.Fatalf("dial seed: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("conn.Close: %v", err)
+		}
+	}()
 	nonce := make([]byte, 32)
 	_, _ = rand.Read(nonce)
 	req, _ := http.NewRequest(http.MethodPost, "https://"+host+"/mesh/vl1", nil)

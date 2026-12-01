@@ -21,7 +21,9 @@ func TestBindGatewayTransport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewGateway: %v", err)
 	}
-	gw.Start(ctx)
+	if err := gw.Start(ctx); err != nil {
+		t.Fatalf("gw.Start: %v", err)
+	}
 	defer gw.Stop()
 
 	transport := newMockTransport()

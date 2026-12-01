@@ -50,7 +50,9 @@ func TestSharedTransport_RegisterPartition_Duplicate(t *testing.T) {
 	}
 
 	keys := [][]byte{[]byte("psk-tenant-A")}
-	st.RegisterPartition("tenant-A", keys)
+	if err := st.RegisterPartition("tenant-A", keys); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	err = st.RegisterPartition("tenant-A", keys)
 	if err != ErrSharedPartitionExists {
@@ -96,7 +98,9 @@ func TestSharedTransport_RemovePartition(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 
-	st.RegisterPartition("tenant-A", [][]byte{[]byte("key")})
+	if err := st.RegisterPartition("tenant-A", [][]byte{[]byte("key")}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 	if err := st.RemovePartition("tenant-A"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
@@ -124,7 +128,9 @@ func TestSharedTransport_ResolveKeys(t *testing.T) {
 	}
 
 	keys := [][]byte{[]byte("active-key"), []byte("old-key")}
-	st.RegisterPartition("tenant-A", keys)
+	if err := st.RegisterPartition("tenant-A", keys); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	resolved, err := st.ResolveKeys("tenant-A")
 	if err != nil {
@@ -153,7 +159,9 @@ func TestSharedTransport_UpdatePartitionKeys(t *testing.T) {
 		t.Fatalf("new: %v", err)
 	}
 
-	st.RegisterPartition("tenant-A", [][]byte{[]byte("old-key")})
+	if err := st.RegisterPartition("tenant-A", [][]byte{[]byte("old-key")}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	newKeys := [][]byte{[]byte("new-key"), []byte("old-key")}
 	if err := st.UpdatePartitionKeys("tenant-A", newKeys); err != nil {
@@ -219,8 +227,12 @@ func TestSharedTransport_KeyIsolation(t *testing.T) {
 
 	keyA := [][]byte{[]byte("psk-alpha")}
 	keyB := [][]byte{[]byte("psk-beta")}
-	st.RegisterPartition("alpha", keyA)
-	st.RegisterPartition("beta", keyB)
+	if err := st.RegisterPartition("alpha", keyA); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
+	if err := st.RegisterPartition("beta", keyB); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	resolvedA, _ := st.ResolveKeys("alpha")
 	resolvedB, _ := st.ResolveKeys("beta")
@@ -245,7 +257,9 @@ func TestTransportManager_ContextInjection(t *testing.T) {
 	}
 
 	mgr := New()
-	mgr.Register(aether.ScopeID("test-tenant"), captureTx)
+	if err := mgr.Register(aether.ScopeID("test-tenant"), captureTx); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	_, _ = mgr.Dial(context.Background(), "test-tenant", aether.Target{
 		NodeID:  "node",

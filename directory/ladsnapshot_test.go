@@ -43,7 +43,11 @@ func ladSnapshotCache(t *testing.T) (*ladcache.DirectoryCache, *LADDirectory) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Close() })
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("d.Close: %v", err)
+		}
+	})
 	return c, d
 }
 

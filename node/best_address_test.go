@@ -302,7 +302,11 @@ func hostnameManager(t *testing.T, crossOrigin bool) *ConnectionManager {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ld.Close() })
+	t.Cleanup(func() {
+		if err := ld.Close(); err != nil {
+			t.Errorf("ld.Close: %v", err)
+		}
+	})
 
 	rt := &Runtime{ctx: context.Background(), cache: c, liveDir: ld, liveDirRaw: ld}
 	rt.cfg.VL1.UDPPort = 41641

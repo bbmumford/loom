@@ -436,7 +436,7 @@ func wordFindings(file, kind, text string, line int, licence bool) []namingFindi
 	at := func(off int) int { return line + strings.Count(text[:off], "\n") }
 	for _, w := range wordsOf(text) {
 		folded := strings.ToLower(w.s)
-		barred := barredWords[folded] && !(folded == "org" && isTopLevelDomain(text, w))
+		barred := barredWords[folded] && (folded != "org" || !isTopLevelDomain(text, w))
 		product := w.s == productName && !strings.HasSuffix(text[:w.off], moduleHost)
 		if barred || product || callerWords[folded] || strings.Contains(folded, productStem) {
 			out = append(out, namingFinding{file: file, line: at(w.off), kind: kind, word: folded, text: text, licence: licence})
@@ -459,7 +459,7 @@ func isTopLevelDomain(text string, w cutWord) bool {
 		return false
 	}
 	prev, _ := utf8.DecodeLastRuneInString(text[:w.off-1])
-	if !(unicode.IsLower(prev) || unicode.IsDigit(prev) || prev == '-') {
+	if !unicode.IsLower(prev) && !unicode.IsDigit(prev) && prev != '-' {
 		return false
 	}
 	end := w.off + len(w.s)
@@ -467,7 +467,7 @@ func isTopLevelDomain(text string, w cutWord) bool {
 		return true
 	}
 	next, _ := utf8.DecodeRuneInString(text[end:])
-	return !(unicode.IsLetter(next) || unicode.IsDigit(next) || next == '_')
+	return !unicode.IsLetter(next) && !unicode.IsDigit(next) && next != '_'
 }
 
 type cutWord struct {

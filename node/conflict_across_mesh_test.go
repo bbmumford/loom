@@ -93,8 +93,14 @@ func TestAFarConflictProxiedByTheBridgeAnswers409(t *testing.T) {
 			op := deniedOp(rpc.ScopeNone, tc.answer)
 			caller := farServing(t, op)
 			previous := dispatch.GetCaller()
-			dispatch.SetCaller(caller)
-			t.Cleanup(func() { dispatch.SetCaller(previous) })
+			if err := dispatch.SetCaller(caller); err != nil {
+				t.Fatalf("dispatch.SetCaller: %v", err)
+			}
+			t.Cleanup(func() {
+				if err := dispatch.SetCaller(previous); err != nil {
+					t.Errorf("dispatch.SetCaller: %v", err)
+				}
+			})
 
 			status, body := postThroughBridge(t, proxyFor(t, op), op.FQN())
 			if status != tc.status {

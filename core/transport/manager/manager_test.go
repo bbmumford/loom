@@ -95,7 +95,9 @@ func TestRegister_Duplicate(t *testing.T) {
 	mgr := New()
 	tr := &mockTransport{id: "orbtr"}
 
-	mgr.Register("orbtr", tr)
+	if err := mgr.Register("orbtr", tr); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 	err := mgr.Register("orbtr", tr)
 	if !errors.Is(err, ErrPartitionAlreadyExists) {
 		t.Errorf("err = %v, want ErrPartitionAlreadyExists", err)
@@ -122,7 +124,9 @@ func TestRegister_EmptyIDRefused(t *testing.T) {
 func TestRemove_Happy(t *testing.T) {
 	mgr := New()
 	tr := &mockTransport{id: "orbtr"}
-	mgr.Register("orbtr", tr)
+	if err := mgr.Register("orbtr", tr); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	err := mgr.Remove("orbtr")
 	if err != nil {
@@ -144,7 +148,9 @@ func TestRemove_NotFound(t *testing.T) {
 func TestGet_Happy(t *testing.T) {
 	mgr := New()
 	tr := &mockTransport{id: "orbtr"}
-	mgr.Register("orbtr", tr)
+	if err := mgr.Register("orbtr", tr); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	got, err := mgr.Get("orbtr")
 	if err != nil {
@@ -167,8 +173,12 @@ func TestDial_RoutesToCorrectTransport(t *testing.T) {
 	mgr := New()
 	trA := &mockTransport{id: "tenant-a"}
 	trB := &mockTransport{id: "tenant-b"}
-	mgr.Register("tenant-a", trA)
-	mgr.Register("tenant-b", trB)
+	if err := mgr.Register("tenant-a", trA); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("tenant-b", trB); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	target := aether.Target{NodeID: "vl1_test", Address: "127.0.0.1:9000"}
 
@@ -197,7 +207,9 @@ func TestDial_UnknownPartition(t *testing.T) {
 func TestDial_TransportError(t *testing.T) {
 	mgr := New()
 	tr := &mockTransport{id: "err-tenant", dialErr: errors.New("connection refused")}
-	mgr.Register("err-tenant", tr)
+	if err := mgr.Register("err-tenant", tr); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	target := aether.Target{NodeID: "vl1_test"}
 	_, err := mgr.Dial(context.Background(), "err-tenant", target)
@@ -208,9 +220,15 @@ func TestDial_TransportError(t *testing.T) {
 
 func TestListPartitions(t *testing.T) {
 	mgr := New()
-	mgr.Register("alpha", &mockTransport{})
-	mgr.Register("beta", &mockTransport{})
-	mgr.Register("gamma", &mockTransport{})
+	if err := mgr.Register("alpha", &mockTransport{}); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("beta", &mockTransport{}); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("gamma", &mockTransport{}); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	ids := mgr.ListPartitions()
 	if len(ids) != 3 {
@@ -233,8 +251,12 @@ func TestClose_ClosesAllTransports(t *testing.T) {
 	mgr := New()
 	trA := &mockTransport{id: "a"}
 	trB := &mockTransport{id: "b"}
-	mgr.Register("a", trA)
-	mgr.Register("b", trB)
+	if err := mgr.Register("a", trA); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("b", trB); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	err := mgr.Close()
 	if err != nil {
@@ -251,7 +273,9 @@ func TestClose_ClosesAllTransports(t *testing.T) {
 
 func TestClose_OperationsFailAfter(t *testing.T) {
 	mgr := New()
-	mgr.Close()
+	if err := mgr.Close(); err != nil {
+		t.Fatalf("mgr.Close: %v", err)
+	}
 
 	err := mgr.Register("late", &mockTransport{})
 	if !errors.Is(err, ErrManagerClosed) {
@@ -268,7 +292,9 @@ func TestReplace_Happy(t *testing.T) {
 	mgr := New()
 	trOld := &mockTransport{id: "old"}
 	trNew := &mockTransport{id: "new"}
-	mgr.Register("tenant", trOld)
+	if err := mgr.Register("tenant", trOld); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	err := mgr.Replace("tenant", trNew)
 	if err != nil {
@@ -299,8 +325,12 @@ func TestConcurrentAccess(t *testing.T) {
 		go func(n int) {
 			defer wg.Done()
 			tid := aether.ScopeID(fmt.Sprintf("t-%d", n))
-			mgr.Register(tid, &mockTransport{})
-			mgr.Get(tid)
+			if err := mgr.Register(tid, &mockTransport{}); err != nil {
+				t.Errorf("mgr.Register: %v", err)
+			}
+			if _, err := mgr.Get(tid); err != nil {
+				t.Errorf("mgr.Get: %v", err)
+			}
 			mgr.ListPartitions()
 			mgr.Count()
 		}(i)
@@ -357,10 +387,14 @@ func TestRotateKey_SharedTransport(t *testing.T) {
 	}
 
 	oldKey := []byte("old-psk-alpha")
-	st.RegisterPartition("alpha", [][]byte{oldKey})
+	if err := st.RegisterPartition("alpha", [][]byte{oldKey}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	mgr := New()
-	mgr.Register("alpha", st)
+	if err := mgr.Register("alpha", st); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	// Rotate: prepend new key
 	newKey := []byte("new-psk-alpha")
@@ -388,7 +422,9 @@ func TestRotateKey_DedicatedTransport(t *testing.T) {
 	nt := makeNoiseTransport(t, []string{"old-key"})
 
 	mgr := New()
-	mgr.Register("beta", nt)
+	if err := mgr.Register("beta", nt); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	newKey := []byte("new-key")
 	if err := mgr.RotateKey("beta", newKey); err != nil {
@@ -410,7 +446,9 @@ func TestRotateKey_DedicatedTransport(t *testing.T) {
 
 func TestRotateKey_UnsupportedTransport(t *testing.T) {
 	mgr := New()
-	mgr.Register("mock", &mockTransport{})
+	if err := mgr.Register("mock", &mockTransport{}); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	err := mgr.RotateKey("mock", []byte("key"))
 	if err == nil {
@@ -438,14 +476,20 @@ func TestFinalizeRotation_SharedTransport(t *testing.T) {
 	}
 
 	oldKey := []byte("old-psk")
-	st.RegisterPartition("gamma", [][]byte{oldKey})
+	if err := st.RegisterPartition("gamma", [][]byte{oldKey}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	mgr := New()
-	mgr.Register("gamma", st)
+	if err := mgr.Register("gamma", st); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	// Rotate then finalize
 	newKey := []byte("new-psk")
-	mgr.RotateKey("gamma", newKey)
+	if err := mgr.RotateKey("gamma", newKey); err != nil {
+		t.Fatalf("mgr.RotateKey: %v", err)
+	}
 	if err := mgr.FinalizeRotation("gamma"); err != nil {
 		t.Fatalf("finalize: %v", err)
 	}
@@ -464,9 +508,13 @@ func TestFinalizeRotation_DedicatedTransport(t *testing.T) {
 	nt := makeNoiseTransport(t, []string{"old-key"})
 
 	mgr := New()
-	mgr.Register("delta", nt)
+	if err := mgr.Register("delta", nt); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
-	mgr.RotateKey("delta", []byte("new-key"))
+	if err := mgr.RotateKey("delta", []byte("new-key")); err != nil {
+		t.Fatalf("mgr.RotateKey: %v", err)
+	}
 	if err := mgr.FinalizeRotation("delta"); err != nil {
 		t.Fatalf("finalize: %v", err)
 	}
@@ -484,7 +532,9 @@ func TestFinalizeRotation_AlreadyFinalized(t *testing.T) {
 	nt := makeNoiseTransport(t, []string{"only-key"})
 
 	mgr := New()
-	mgr.Register("epsilon", nt)
+	if err := mgr.Register("epsilon", nt); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
 
 	// Finalize with a single key should be a no-op
 	if err := mgr.FinalizeRotation("epsilon"); err != nil {

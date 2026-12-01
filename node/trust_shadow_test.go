@@ -76,8 +76,12 @@ func TestTrustShadowObservesAndCounts(t *testing.T) {
 	sh.Observe(good)
 	sh.Observe(bad)
 
-	if !waitFor(func() bool { c, _, _ := sh.Stats(); return c == 2 }, 2*time.Second) {
-		t.Fatal("shadow worker did not drain both records within timeout")
+	// The gate counts a record as checked before it judges it and counts a
+	// refusal after, so a read between the two sees the bad record checked and
+	// not yet refused: wait for both counts.
+	if !waitFor(func() bool { c, r, _ := sh.Stats(); return c == 2 && r >= 1 }, 2*time.Second) {
+		c, r, d := sh.Stats()
+		t.Fatalf("shadow worker did not check both records and refuse the bad one within timeout: checked=%d rejected=%d dropped=%d", c, r, d)
 	}
 	c, rej, dropped := sh.Stats()
 	if c != 2 || rej != 1 || dropped != 0 {

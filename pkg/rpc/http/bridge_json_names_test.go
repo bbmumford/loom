@@ -107,8 +107,14 @@ func TestRPCResponsesNameEachFieldByItsGeneratedJSONName(t *testing.T) {
 
 	t.Run("a call proxied over the mesh", func(t *testing.T) {
 		previous := dispatch.GetCaller()
-		dispatch.SetCaller(&answeringCaller{answer: jsonNamesAnswer()})
-		t.Cleanup(func() { dispatch.SetCaller(previous) })
+		if err := dispatch.SetCaller(&answeringCaller{answer: jsonNamesAnswer()}); err != nil {
+			t.Fatalf("dispatch.SetCaller: %v", err)
+		}
+		t.Cleanup(func() {
+			if err := dispatch.SetCaller(previous); err != nil {
+				t.Errorf("dispatch.SetCaller: %v", err)
+			}
+		})
 		h := jsonNamesOp()
 		h.Func = nil
 		rec := serveStreamOp(t, h, "{}")

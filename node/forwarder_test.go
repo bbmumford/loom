@@ -36,7 +36,11 @@ func newForwarderRuntime(t *testing.T) (*Runtime, *ladcache.DirectoryCache) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ld.Close() })
+	t.Cleanup(func() {
+		if err := ld.Close(); err != nil {
+			t.Errorf("ld.Close: %v", err)
+		}
+	})
 
 	return &Runtime{ctx: ctx, cache: c, liveDir: ld, liveDirRaw: ld}, c
 }

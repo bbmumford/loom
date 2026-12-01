@@ -73,7 +73,7 @@ func TestRegistryBasics(t *testing.T) {
 func TestDispatch(t *testing.T) {
 	reg := NewRegistry()
 
-	reg.Register(Handler{
+	if err := reg.Register(Handler{
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
@@ -83,7 +83,9 @@ func TestDispatch(t *testing.T) {
 		},
 		Request:  (*emptypb.Empty)(nil),
 		Response: (*emptypb.Empty)(nil),
-	})
+	}); err != nil {
+		t.Fatalf("reg.Register: %v", err)
+	}
 
 	payload, _ := proto.Marshal(&emptypb.Empty{})
 	_, err := reg.Dispatch(context.Background(), "hstles.test.Echo", payload)

@@ -84,7 +84,11 @@ func newTestDirectory(t *testing.T, policy ports.TrustPolicy) *SwarmDirectory {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { j.Close() })
+	t.Cleanup(func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	})
 	d, err := NewSwarmDirectory(context.Background(), j, policy)
 	if err != nil {
 		t.Fatal(err)
@@ -148,14 +152,20 @@ func TestSwarmDirectoryRestartReproducesState(t *testing.T) {
 		t.Fatal(err)
 	}
 	fp1, _ := d1.Fingerprint(ctx)
-	j.Close()
+	if err := j.Close(); err != nil {
+		t.Fatalf("j.Close: %v", err)
+	}
 
 	// Restart: journal replay must reproduce the identical projection.
 	j2, err := journal.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j2.Close()
+	defer func() {
+		if err := j2.Close(); err != nil {
+			t.Errorf("j2.Close: %v", err)
+		}
+	}()
 	d2, err := NewSwarmDirectory(ctx, j2, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -30,7 +30,11 @@ func TestFileJournalSatisfiesTheDurableJournalPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fj.Close()
+	defer func() {
+		if err := fj.Close(); err != nil {
+			t.Errorf("fj.Close: %v", err)
+		}
+	}()
 
 	// The compile-time assertion lives in the journal package; this is the
 	// runtime counterpart at the seam that consumes it, so a signature drift
@@ -83,7 +87,11 @@ func TestJournalConstructionCreatesTheFileAndWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fj.Close()
+	defer func() {
+		if err := fj.Close(); err != nil {
+			t.Errorf("fj.Close: %v", err)
+		}
+	}()
 
 	logPath := filepath.Join(jdir, "loom-journal.log")
 	fi, err := os.Stat(logPath)
@@ -124,7 +132,9 @@ func TestJournalOpenFailsSoftlyOnAnUnusableDir(t *testing.T) {
 
 	fj, err := journal.Open(blocker)
 	if err == nil {
-		fj.Close()
+		if err := fj.Close(); err != nil {
+			t.Fatalf("fj.Close: %v", err)
+		}
 		t.Fatal("Open succeeded where a regular file blocks the directory — the " +
 			"runtime would then treat a broken journal as wired")
 	}

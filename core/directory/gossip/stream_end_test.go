@@ -33,7 +33,11 @@ func sessionPair(t *testing.T) (*adapter.TCPSession, *adapter.TCPSession) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if err := ln.Close(); err != nil {
+			t.Errorf("ln.Close: %v", err)
+		}
+	}()
 	accepted := make(chan net.Conn, 1)
 	go func() {
 		c, _ := ln.Accept()
@@ -400,8 +404,16 @@ func (s *idleStream) Receive(ctx context.Context) ([]byte, error) {
 func TestGossipOverConnNamesAFrameOutOfAlignment(t *testing.T) {
 	p := testProfile(t)
 	near, far := net.Pipe()
-	defer near.Close()
-	defer far.Close()
+	defer func() {
+		if err := near.Close(); err != nil {
+			t.Errorf("near.Close: %v", err)
+		}
+	}()
+	defer func() {
+		if err := far.Close(); err != nil {
+			t.Errorf("far.Close: %v", err)
+		}
+	}()
 	go func() {
 		hdr := make([]byte, gossipHeaderSize)
 		_, _ = readFull(far, hdr)

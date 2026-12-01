@@ -80,7 +80,11 @@ func TestAHandlerStreamsFailureAfterAcceptanceReachesTheOpenerTyped(t *testing.T
 			if err != nil {
 				t.Fatalf("open: %v", err)
 			}
-			defer stream.Close()
+			defer func() {
+				if err := stream.Close(); err != nil {
+					t.Errorf("stream.Close: %v", err)
+				}
+			}()
 			if got, err := stream.Recv(ctx); err != nil || string(got) != "first" {
 				t.Fatalf("first frame %q, %v", got, err)
 			}
@@ -142,7 +146,11 @@ func TestAHandlerStreamCutShortIsNotACleanEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	defer stream.Close()
+	defer func() {
+		if err := stream.Close(); err != nil {
+			t.Errorf("stream.Close: %v", err)
+		}
+	}()
 	_, err = stream.Recv(ctx)
 	if !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		t.Fatalf("a stream cut short read %v, want io.ErrUnexpectedEOF and not io.EOF", err)
@@ -218,7 +226,11 @@ func TestAHandlerThatClosesItsStreamEndsItCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	defer stream.Close()
+	defer func() {
+		if err := stream.Close(); err != nil {
+			t.Errorf("stream.Close: %v", err)
+		}
+	}()
 	if got, err := stream.Recv(ctx); err != nil || string(got) != "first" {
 		t.Fatalf("first frame %q, %v", got, err)
 	}

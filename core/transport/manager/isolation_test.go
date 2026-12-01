@@ -48,9 +48,17 @@ func TestCrossPartitionDialRejection(t *testing.T) {
 	tB, nodeB := makeTestTransport(t, []string{"psk-beta"})
 
 	mgr := New()
-	mgr.Register("alpha", tA)
-	mgr.Register("beta", tB)
-	defer mgr.Close()
+	if err := mgr.Register("alpha", tA); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("beta", tB); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	defer func() {
+		if err := mgr.Close(); err != nil {
+			t.Errorf("mgr.Close: %v", err)
+		}
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -60,7 +68,11 @@ func TestCrossPartitionDialRejection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("listener.Close: %v", err)
+		}
+	}()
 
 	serverAddr := listener.Addr().String()
 
@@ -97,8 +109,12 @@ func TestPreambleSpoofingRejection(t *testing.T) {
 
 	honestKey := []byte("psk-honest-tenant")
 	victimKey := []byte("psk-victim-tenant")
-	st.RegisterPartition("honest", [][]byte{honestKey})
-	st.RegisterPartition("victim", [][]byte{victimKey})
+	if err := st.RegisterPartition("honest", [][]byte{honestKey}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
+	if err := st.RegisterPartition("victim", [][]byte{victimKey}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -107,7 +123,11 @@ func TestPreambleSpoofingRejection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("listener.Close: %v", err)
+		}
+	}()
 
 	serverAddr := listener.Addr().String()
 
@@ -166,8 +186,12 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new shared: %v", err)
 	}
-	st.RegisterPartition("tenant-a", [][]byte{keyA})
-	st.RegisterPartition("tenant-b", [][]byte{keyB})
+	if err := st.RegisterPartition("tenant-a", [][]byte{keyA}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
+	if err := st.RegisterPartition("tenant-b", [][]byte{keyB}); err != nil {
+		t.Fatalf("st.RegisterPartition: %v", err)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -176,7 +200,11 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("listener.Close: %v", err)
+		}
+	}()
 	serverAddr := listener.Addr().String()
 
 	// Dialers: separate transports with their OWN keypairs (different from server).
@@ -188,18 +216,34 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dialer-a listen: %v", err)
 	}
-	defer lisA.Close()
+	defer func() {
+		if err := lisA.Close(); err != nil {
+			t.Errorf("lisA.Close: %v", err)
+		}
+	}()
 
 	lisB, err := dialerB.Listen(ctx)
 	if err != nil {
 		t.Fatalf("dialer-b listen: %v", err)
 	}
-	defer lisB.Close()
+	defer func() {
+		if err := lisB.Close(); err != nil {
+			t.Errorf("lisB.Close: %v", err)
+		}
+	}()
 
 	mgr := New()
-	mgr.Register("tenant-a", dialerA)
-	mgr.Register("tenant-b", dialerB)
-	defer mgr.Close()
+	if err := mgr.Register("tenant-a", dialerA); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	if err := mgr.Register("tenant-b", dialerB); err != nil {
+		t.Fatalf("mgr.Register: %v", err)
+	}
+	defer func() {
+		if err := mgr.Close(); err != nil {
+			t.Errorf("mgr.Close: %v", err)
+		}
+	}()
 
 	// Accept sessions in background (drain so handshakes complete).
 	acceptDone := make(chan struct{})
@@ -210,7 +254,9 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 			if err != nil {
 				return
 			}
-			sess.Close()
+			if err := sess.Close(); err != nil {
+				t.Errorf("sess.Close: %v", err)
+			}
 		}
 	}()
 
@@ -222,7 +268,11 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tenant-a dial: %v", err)
 	}
-	defer sessA.Close()
+	defer func() {
+		if err := sessA.Close(); err != nil {
+			t.Errorf("sessA.Close: %v", err)
+		}
+	}()
 
 	// The second partition dials the server.
 	sessB, err := mgr.Dial(ctx, "tenant-b", aether.Target{
@@ -232,7 +282,11 @@ func TestInfrastructureServesAllPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tenant-b dial: %v", err)
 	}
-	defer sessB.Close()
+	defer func() {
+		if err := sessB.Close(); err != nil {
+			t.Errorf("sessB.Close: %v", err)
+		}
+	}()
 
 	// Verify client-side PartitionSession wrappers carry correct partition IDs.
 	if sessA.PartitionID() != "tenant-a" {
@@ -263,7 +317,11 @@ func TestDedicatedTransportIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("listener.Close: %v", err)
+		}
+	}()
 
 	serverAddr := listener.Addr().String()
 

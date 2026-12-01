@@ -421,7 +421,9 @@ func TestStartContextCancellationConvergesWithStop(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	g.Start(ctx)
+	if err := g.Start(ctx); err != nil {
+		t.Fatalf("g.Start: %v", err)
+	}
 	cancel()
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {

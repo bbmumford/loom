@@ -77,7 +77,7 @@ func TestReachPriorityOrdersTheRealVocabularyAsDocumented(t *testing.T) {
 	grpc := reachPriority(normaliseReachProto("grpc")) //nolint:gocritic
 	http := reachPriority(normaliseReachProto("https"))
 
-	if !(udp < ws && ws < grpc && grpc < http) {
+	if udp >= ws || ws >= grpc || grpc >= http {
 		t.Fatalf("priority order is udp=%d ws=%d grpc=%d http=%d — "+
 			"ports/directory.go documents \"noise-udp\" > \"ws\" > \"grpc\" > "+
 			"\"http\", and lower sorts first, so this ranking does not implement "+

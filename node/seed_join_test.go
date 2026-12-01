@@ -100,7 +100,9 @@ func TestAJoinUnderTheUnpartitionedKeysBindsNoPartition(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JoinSeed: %v", err)
 	}
-	defer j.Conn.Close()
+	// The joined session may already have closed j.Conn by the time the test
+	// ends (Close then reports a closed connection); this only releases it.
+	defer func() { _ = j.Conn.Close() }()
 	if got := transportPartitionOf(j.Conn); got != "" {
 		t.Fatalf("the joined stream is bound to %q, want no partition", got)
 	}

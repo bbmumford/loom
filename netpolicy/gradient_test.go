@@ -45,7 +45,7 @@ func TestInterpolate_BandwidthEasesUnlimitedToCapped(t *testing.T) {
 	// Monotonic descent: later in the ramp is tighter than earlier.
 	early := InterpolateProfile(from, to, 5*time.Second, ramp).ReconcilePacing
 	late := InterpolateProfile(from, to, 25*time.Second, ramp).ReconcilePacing
-	if !(early > late && late > to.ReconcilePacing) {
+	if early <= late || late <= to.ReconcilePacing {
 		t.Fatalf("pacing must descend monotonically toward the cap: early=%d late=%d target=%d", early, late, to.ReconcilePacing)
 	}
 }

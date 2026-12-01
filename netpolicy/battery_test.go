@@ -17,8 +17,12 @@ func writeBattery(t *testing.T, root, name, capacity, status string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "capacity"), []byte(capacity), 0o600)
-	os.WriteFile(filepath.Join(dir, "status"), []byte(status), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "capacity"), []byte(capacity), 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "status"), []byte(status), 0o600); err != nil {
+		t.Fatalf("os.WriteFile: %v", err)
+	}
 }
 
 func TestSysfsBattery_ReadsCapacityAndStatus(t *testing.T) {

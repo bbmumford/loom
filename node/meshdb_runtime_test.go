@@ -190,8 +190,12 @@ func TestMeshDBDirectoryWithdrawsALeftoverSelfSlot(t *testing.T) {
 	if err := d.publish("tursoraft/g/current", map[string]string{"role": "voter"}); err != nil {
 		t.Fatal(err)
 	}
-	d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: "tursoraft/g/current", Body: []byte(`{"role":"voter"}`)})
-	d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: "tursoraft/g/leftover", Body: []byte(`{"role":"voter"}`)})
+	if err := d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: "tursoraft/g/current", Body: []byte(`{"role":"voter"}`)}); err != nil {
+		t.Fatalf("d.onMemberRecord: %v", err)
+	}
+	if err := d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: "tursoraft/g/leftover", Body: []byte(`{"role":"voter"}`)}); err != nil {
+		t.Fatalf("d.onMemberRecord: %v", err)
+	}
 	select {
 	case key := <-withdrawn:
 		if key != "tursoraft/g/leftover" {
@@ -223,7 +227,9 @@ func TestMeshDBDirectoryLeftoverWithdrawalNeverFollowsAPublish(t *testing.T) {
 		}
 		d.publishFn = func(string, []byte) error { return record("publish") }
 		d.withdrawFn = func(string) error { return record("withdraw") }
-		d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: key, Body: []byte(`{"role":"voter"}`)})
+		if err := d.onMemberRecord(swarm.Record{NodeID: "vl1_self", Key: key, Body: []byte(`{"role":"voter"}`)}); err != nil {
+			t.Fatalf("d.onMemberRecord: %v", err)
+		}
 		if err := d.publish(key, map[string]string{"role": "voter"}); err != nil {
 			t.Fatal(err)
 		}
@@ -268,7 +274,11 @@ func fileHeader(t *testing.T, path string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("f.Close: %v", err)
+		}
+	}()
 	head := make([]byte, 16)
 	if _, err := io.ReadFull(f, head); err != nil {
 		t.Fatal(err)
@@ -292,7 +302,9 @@ func TestLADFileIsEncryptedUnderTheNodeKey(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE marker(v TEXT); INSERT INTO marker VALUES ('lad-plaintext-marker')`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	path := filepath.Join(dir, ladFileName)
 	if bytes.HasPrefix(fileHeader(t, path), []byte("SQLite format 3")) {
 		t.Fatal("the LAD file has a plaintext SQLite header")
@@ -307,7 +319,11 @@ func TestLADFileIsEncryptedUnderTheNodeKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen under the same key: %v", err)
 	}
-	defer db.Close()
+	defer func(check func() error) {
+		if err := check(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	}(db.Close)
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM marker`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("reopened file lost its rows: n=%d err=%v", n, err)
@@ -332,7 +348,9 @@ func TestLADFileThisNodeCannotReadIsReplaced(t *testing.T) {
 			if _, err := db.Exec(`CREATE TABLE old(v TEXT)`); err != nil {
 				t.Fatal(err)
 			}
-			db.Close()
+			if err := db.Close(); err != nil {
+				t.Fatalf("db.Close: %v", err)
+			}
 			if !bytes.HasPrefix(fileHeader(t, path), []byte("SQLite format 3")) {
 				t.Fatal("the plaintext fixture has no plaintext SQLite header")
 			}
@@ -345,7 +363,9 @@ func TestLADFileThisNodeCannotReadIsReplaced(t *testing.T) {
 			if _, err := db.Exec(`CREATE TABLE old(v TEXT)`); err != nil {
 				t.Fatal(err)
 			}
-			db.Close()
+			if err := db.Close(); err != nil {
+				t.Fatalf("db.Close: %v", err)
+			}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -356,7 +376,11 @@ func TestLADFileThisNodeCannotReadIsReplaced(t *testing.T) {
 			if err != nil {
 				t.Fatalf("openLADFile over an unreadable file: %v", err)
 			}
-			defer db.Close()
+			defer func() {
+				if err := db.Close(); err != nil {
+					t.Errorf("db.Close: %v", err)
+				}
+			}()
 			var n int
 			if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name = 'old'`).Scan(&n); err != nil || n != 0 {
 				t.Fatalf("the unreadable file was kept: n=%d err=%v", n, err)
@@ -389,15 +413,23 @@ func TestLADFileOpenErrorKeepsTheFile(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE kept(v TEXT)`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	if err := db.Close(); err != nil {
+		t.Fatalf("db.Close: %v", err)
+	}
 	path := filepath.Join(dir, ladFileName)
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(path, 0o600) })
+	t.Cleanup(func() {
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Errorf("os.Chmod: %v", err)
+		}
+	})
 
 	if db, err := openLADFile(ctx, dir, key); err == nil {
-		db.Close()
+		if err := db.Close(); err != nil {
+			t.Fatalf("db.Close: %v", err)
+		}
 		t.Fatal("openLADFile over a file it may not read succeeded: the file was replaced")
 	} else if !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("openLADFile = %v, want the permission error", err)
@@ -409,7 +441,11 @@ func TestLADFileOpenErrorKeepsTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen once readable: %v", err)
 	}
-	defer db.Close()
+	defer func(check func() error) {
+		if err := check(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	}(db.Close)
 	var n int
 	if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name = 'kept'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("the file was not kept: n=%d err=%v", n, err)

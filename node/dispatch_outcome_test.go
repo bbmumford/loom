@@ -87,10 +87,10 @@ func outcomeKind(err error) string {
 }
 
 // callRecovering runs call and reports a panic it raised as stopped.
-func callRecovering(call func() ([]byte, error)) (out []byte, err error, stopped any) {
+func callRecovering(call func() ([]byte, error)) (out []byte, stopped any, err error) {
 	defer func() { stopped = recover() }()
 	out, err = call()
-	return out, err, nil
+	return out, nil, err
 }
 
 // Every caller of a handler registry reads one dispatch result alike: the far
@@ -129,7 +129,7 @@ func TestEveryCallerReadsADispatchResultAlike(t *testing.T) {
 			}
 			var own string
 			for _, s := range surfaces {
-				out, err, stopped := callRecovering(s.call)
+				out, stopped, err := callRecovering(s.call)
 				if stopped != nil {
 					t.Errorf("%s stopped the process: %v", s.name, stopped)
 					continue

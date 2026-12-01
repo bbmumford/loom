@@ -104,7 +104,7 @@ func scopeIdentity(pinned, within, user string) rpcscope.AuthenticatedIdentity {
 // ctxWithRPC builds a Go context carrying a mutable RPC context map, the kind
 // of caller-supplied hint validateScope must never read as identity.
 func ctxWithRPC(m map[string]interface{}) context.Context {
-	return context.WithValue(context.Background(), "rpc_context", m)
+	return context.WithValue(context.Background(), rpcContextKey{}, m)
 }
 
 // TestValidateScope_Profile_MissingPartitionFailsClosed asserts that a

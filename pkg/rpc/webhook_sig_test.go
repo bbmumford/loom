@@ -137,7 +137,9 @@ func TestVerifyWebhookSignature_SecretUnset(t *testing.T) {
 		Algorithm:    "stripe-hmac-sha256",
 		SecretEnvVar: "ORBTR_TEST_DEFINITELY_UNSET_WEBHOOK_SECRET",
 	}
-	os.Unsetenv(cfg.SecretEnvVar)
+	if err := os.Unsetenv(cfg.SecretEnvVar); err != nil {
+		t.Fatalf("os.Unsetenv: %v", err)
+	}
 	err := verifyWebhookSignature(cfg, &structpb.Value{})
 	if !errors.Is(err, ErrWebhookSecretUnset) {
 		t.Fatalf("unset env var should fail with ErrWebhookSecretUnset: %v", err)

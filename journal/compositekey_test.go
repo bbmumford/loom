@@ -32,7 +32,11 @@ func TestCompactionKeepsEveryKeyedSlotOfANode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	// ONE node, ONE topic, THREE distinct per-key slots — none supersedes
@@ -79,7 +83,11 @@ func TestCompactionStillCollapsesSupersededWritesInOneSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	// Same node, same topic, SAME key — later writes supersede earlier ones.
@@ -120,7 +128,11 @@ func TestCompactionUnchangedForKeylessRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer j.Close()
+	defer func() {
+		if err := j.Close(); err != nil {
+			t.Errorf("j.Close: %v", err)
+		}
+	}()
 	ctx := context.Background()
 
 	for i, body := range []string{"v1", "v2"} {

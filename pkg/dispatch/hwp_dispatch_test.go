@@ -323,7 +323,9 @@ func TestCall_CircuitBreakerTrips(t *testing.T) {
 	// Trip the breaker — parallel probing records failures per-node ("remote-test").
 	// Threshold is 5 failures in 60s window.
 	for i := 0; i < 5; i++ {
-		caller.Call(context.Background(), "billing", "billing.CheckHealth", nil)
+		if _, err := caller.Call(context.Background(), "billing", "billing.CheckHealth", nil); err == nil {
+			t.Fatalf("call %d through a session that cannot open a stream succeeded", i)
+		}
 	}
 
 	// Next call should have the node's breaker open — probe rejected

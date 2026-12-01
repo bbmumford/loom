@@ -344,7 +344,11 @@ func TestNoiseMeshTransportRefusesAPeerWhoseLoomEntryDiffers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a node of this build: dial: %v", err)
 	}
-	defer c.Close()
+	defer func() {
+		if err := c.Close(); err != nil {
+			t.Errorf("c.Close: %v", err)
+		}
+	}()
 	waitMeshDB(t, 5*time.Second, "the runtime to register the admitted session", func() bool {
 		return holdsOpenMeshSession(rt, string(id))
 	})

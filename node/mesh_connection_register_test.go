@@ -324,7 +324,7 @@ func TestProvingRevertDoesNotReinstateAClosedOldSession(t *testing.T) {
 func TestSimultaneousDialTieBreakConvergesOnBothPeers(t *testing.T) {
 	ctx := context.Background()
 	// testNodeIDA ("aa11…") < testNodeIDB ("bb22…"), so A is the lower nodeID.
-	if !(testNodeIDA < testNodeIDB) {
+	if testNodeIDA >= testNodeIDB {
 		t.Fatal("premise wrong: this test needs testNodeIDA < testNodeIDB")
 	}
 
@@ -372,7 +372,7 @@ func TestSimultaneousDialTieBreakConvergesOnBothPeers(t *testing.T) {
 	// If this fails, each side holds a session the other discarded — which is
 	// exactly the flap the tie-break exists to prevent, and it does NOT show
 	// up as an error anywhere.
-	if !(aCurrent == aether.Session(aOutbound) && bCurrent == aether.Session(aInbound)) {
+	if aCurrent != aether.Session(aOutbound) || bCurrent != aether.Session(aInbound) {
 		t.Fatal("the two peers did NOT converge on the same logical session — " +
 			"each holds one the other has discarded, keepalive kills the " +
 			"abandoned half in 5-9s, both redial, and the fleet flaps")
@@ -686,7 +686,7 @@ func TestSecondUpgradeCancelsThePreviousProvingCycle(t *testing.T) {
 
 	// PREMISE: three strictly increasing grades, or the second registration
 	// is not an upgrade and no second proving cycle is created.
-	if !(SessionGrade(gradeC) < SessionGrade(gradeB) && SessionGrade(gradeB) < SessionGrade(gradeA)) {
+	if SessionGrade(gradeC) >= SessionGrade(gradeB) || SessionGrade(gradeB) >= SessionGrade(gradeA) {
 		t.Fatalf("premise wrong: grades are %v/%v/%v, need strictly increasing",
 			SessionGrade(gradeC), SessionGrade(gradeB), SessionGrade(gradeA))
 	}

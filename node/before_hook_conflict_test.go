@@ -85,8 +85,14 @@ func TestAFarBeforeHooksConflictReachesTheOriginAsConflict(t *testing.T) {
 			}
 
 			previous := dispatch.GetCaller()
-			dispatch.SetCaller(caller)
-			t.Cleanup(func() { dispatch.SetCaller(previous) })
+			if err := dispatch.SetCaller(caller); err != nil {
+				t.Fatalf("dispatch.SetCaller: %v", err)
+			}
+			t.Cleanup(func() {
+				if err := dispatch.SetCaller(previous); err != nil {
+					t.Errorf("dispatch.SetCaller: %v", err)
+				}
+			})
 			if status, body := postThroughBridge(t, proxyFor(t, op), op.FQN()); status != tc.status {
 				t.Fatalf("the bridge answered %d %s; want %d", status, body, tc.status)
 			}

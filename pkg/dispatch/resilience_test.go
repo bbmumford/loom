@@ -86,7 +86,9 @@ func TestPoolFillStopsWhenItsSessionCloses(t *testing.T) {
 	}()
 	<-sess.inOpen
 
-	sess.Close()
+	if err := sess.Close(); err != nil {
+		t.Fatalf("sess.Close: %v", err)
+	}
 	waitDone(t, done, "Fill after the session closed")
 }
 

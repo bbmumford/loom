@@ -82,8 +82,12 @@ func newMeshDBPair(t *testing.T, timing meshDBTiming, seats map[string]map[strin
 	t.Cleanup(func() {
 		low.Stop()
 		high.Stop()
-		p.lowSess.Close()
-		p.highSess.Close()
+		if err := p.lowSess.Close(); err != nil {
+			t.Errorf("p.lowSess.Close: %v", err)
+		}
+		if err := p.highSess.Close(); err != nil {
+			t.Errorf("p.highSess.Close: %v", err)
+		}
 	})
 	low.bindSession(meshDBTestHigh, p.lowSess)
 	high.bindSession(meshDBTestLow, p.highSess)
@@ -130,7 +134,9 @@ func exchange(t *testing.T, from, to net.Conn, msg string) {
 	if _, err := from.Write([]byte(msg)); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	to.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if err := to.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatalf("to.SetReadDeadline: %v", err)
+	}
 	buf := make([]byte, len(msg))
 	if _, err := io.ReadFull(to, buf); err != nil {
 		t.Fatalf("read: %v", err)
@@ -183,7 +189,11 @@ func TestMeshDBTransportCarriesStreamsBothWays(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Dial: %v", err)
 			}
-			defer c.Close()
+			defer func() {
+				if err := c.Close(); err != nil {
+					t.Errorf("c.Close: %v", err)
+				}
+			}()
 			var srv mesh.Conn
 			select {
 			case srv = <-accepted:
@@ -193,7 +203,11 @@ func TestMeshDBTransportCarriesStreamsBothWays(t *testing.T) {
 			if srv == nil {
 				t.Fatal("the listener closed")
 			}
-			defer srv.Close()
+			defer func(check func() error) {
+				if err := check(); err != nil {
+					t.Errorf("srv.Close: %v", err)
+				}
+			}(srv.Close)
 			if c.RemoteID() != dir.target || srv.RemoteID() != dir.dialer.LocalID() {
 				t.Fatalf("RemoteID dialer=%s acceptor=%s, want %s and %s", c.RemoteID(), srv.RemoteID(), dir.target, dir.dialer.LocalID())
 			}
@@ -244,10 +258,16 @@ func TestMeshDBTransportClosesUnauthorizedStreams(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Dial: %v", err)
 			}
-			defer c.Close()
+			defer func() {
+				if err := c.Close(); err != nil {
+					t.Errorf("c.Close: %v", err)
+				}
+			}()
 
 			if !tc.wantServe {
-				c.SetReadDeadline(time.Now().Add(3 * time.Second))
+				if err := c.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatalf("c.SetReadDeadline: %v", err)
+				}
 				if _, readErr := c.Read(make([]byte, 1)); !errors.Is(readErr, io.EOF) {
 					t.Fatalf("read on a refused stream: %v, want io.EOF", readErr)
 				}
@@ -271,7 +291,11 @@ func TestMeshDBTransportClosesUnauthorizedStreams(t *testing.T) {
 			if srv == nil {
 				t.Fatal("the authorized stream never reached the listener")
 			}
-			defer srv.Close()
+			defer func(check func() error) {
+				if err := check(); err != nil {
+					t.Errorf("srv.Close: %v", err)
+				}
+			}(srv.Close)
 			exchange(t, srv, c, "ok")
 			if p.high.Refused() != 0 {
 				t.Fatalf("refused %d streams from an authorized peer", p.high.Refused())
@@ -331,7 +355,9 @@ func TestMeshDBMembersFollowTheSession(t *testing.T) {
 		t.Fatalf("Members listed a peer whose service is unknown: %+v", got)
 	}
 	p.low.dir.setService(meshDBTestHigh, meshDBTestService)
-	p.lowSess.Close()
+	if err := p.lowSess.Close(); err != nil {
+		t.Fatalf("p.lowSess.Close: %v", err)
+	}
 	p.low.unbindSession(meshDBTestHigh)
 	waitMeshDB(t, 2*time.Second, "the peer to leave", func() bool { return len(p.low.Members(meshDBTestKey)) == 0 })
 }
@@ -376,13 +402,24 @@ func TestMeshDBRebindsToTheSessionTheManagerKeeps(t *testing.T) {
 	opts := aether.DefaultSessionOptions()
 	lowUp := adapter.NewTCPSession(lowConn, meshDBTestLow, meshDBTestHigh, aether.ProtoTCP, opts)
 	highUp := adapter.NewTCPSession(highConn, meshDBTestHigh, meshDBTestLow, aether.ProtoTCP, opts)
-	t.Cleanup(func() { lowUp.Close(); highUp.Close() })
+	t.Cleanup(func() {
+		if err := lowUp.Close(); err != nil {
+			t.Errorf("lowUp.Close: %v", err)
+		}
+		if err := highUp.Close(); err != nil {
+			t.Errorf("highUp.Close: %v", err)
+		}
+	})
 	p.low.bindSession(meshDBTestHigh, lowUp)
 	p.high.bindSession(meshDBTestLow, highUp)
 	waitMeshDB(t, 5*time.Second, "the channel on the upgraded session", up(lowUp, highUp))
 
-	lowUp.Close()
-	highUp.Close()
+	if err := lowUp.Close(); err != nil {
+		t.Fatalf("lowUp.Close: %v", err)
+	}
+	if err := highUp.Close(); err != nil {
+		t.Fatalf("highUp.Close: %v", err)
+	}
 	waitMeshDB(t, 5*time.Second, "the channel back on the first session", up(p.lowSess, p.highSess))
 }
 

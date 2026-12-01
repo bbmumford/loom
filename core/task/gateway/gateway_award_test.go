@@ -94,7 +94,9 @@ func newAwardFixture(t *testing.T, rule bidding.AwardRule) *awardFixture {
 	f.gw = gw
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); gw.Stop() })
-	gw.Start(ctx)
+	if err := gw.Start(ctx); err != nil {
+		t.Fatalf("gw.Start: %v", err)
+	}
 	if err := gw.Enqueue(&task.Task{ID: "job-1", Partition: "p", Role: "role"}); err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,8 @@ func newLocalWebhookEvent(payload, signature string) *localWebhookEvent {
 // rpc.VerifyStripeHMACSHA256 checks: HMAC-SHA256 over "<t>.<payload>".
 func stripeSignedHeader(payload, secret string, at time.Time) string {
 	mac := hmac.New(sha256.New, []byte(secret))
-	fmt.Fprintf(mac, "%d.%s", at.Unix(), payload)
+	// A hash.Hash's Write never returns an error.
+	_, _ = fmt.Fprintf(mac, "%d.%s", at.Unix(), payload)
 	return fmt.Sprintf("t=%d,v1=%s", at.Unix(), hex.EncodeToString(mac.Sum(nil)))
 }
 

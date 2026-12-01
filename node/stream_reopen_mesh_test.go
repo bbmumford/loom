@@ -31,7 +31,11 @@ func meshReopenPeer(t *testing.T, runtimeInitiates bool) (*adapter.TCPSession, c
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() {
+		if err := ln.Close(); err != nil {
+			t.Errorf("ln.Close: %v", err)
+		}
+	}()
 	accepted := make(chan net.Conn, 1)
 	go func() {
 		c, _ := ln.Accept()
