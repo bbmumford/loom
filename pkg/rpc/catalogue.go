@@ -38,8 +38,9 @@ func (r *Registry) Catalogue() *Catalogue {
 // whose FQN has an empty part, an FQN named twice in types or already listed, and an
 // FQN the registry holds as a handler: an endpoint that serves an operation does
 // not only call it, and an endpoint composing its catalogue after every
-// registration of its own (node.orbtr.ai's registerRoutes) has its boot refused
-// when one of its features registers an operation it lists as called elsewhere.
+// registration of its own (its route registration calling Declare last) has its
+// boot refused when one of its features registers an operation it lists as
+// called elsewhere.
 func (c *Catalogue) Declare(types []Handler) error {
 	batch := make(map[string]string, len(types))
 	for _, h := range types {

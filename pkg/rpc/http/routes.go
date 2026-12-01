@@ -102,8 +102,8 @@ func servedRoutes(router chi.Router) map[string]string {
 // those declaring rpc.ExposureMeshOnly, sorted by FQN as reg.All returns them.
 // RegisterAllWithBridge mounts exactly these and writeDirectory lists exactly
 // these, and Bridge.HandleRPC answers a mesh-only handler as a miss, because a
-// mesh-only operation (cortex's inference declarations) must not be reachable
-// from any HTTP request, however the bridge is mounted.
+// mesh-only operation must not be reachable from any HTTP request, however the
+// bridge is mounted.
 func bridged(reg *rpc.Registry) []*rpc.Handler {
 	all := reg.All()
 	out := make([]*rpc.Handler, 0, len(all))

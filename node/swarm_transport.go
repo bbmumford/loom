@@ -12,7 +12,7 @@ import (
 
 // MeshSwarmTransport is the swarm-over-aether transport node's runtime wires
 // (InitSwarm, the session hooks): meshswarm.Transport, under the name node's
-// callers and hosts (node.orbtr.io's swarm wiring tests) build it by.
+// callers and hosts (their swarm wiring tests among them) build it by.
 type MeshSwarmTransport = meshswarm.Transport
 
 // ErrPeerNotRegistered is meshswarm.ErrPeerNotRegistered itself, so errors.Is

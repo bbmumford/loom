@@ -33,7 +33,7 @@ func (c *countingCaller) Call(context.Context, string, string, []byte) ([]byte, 
 func (*countingCaller) Close() {}
 
 // meshOnlyRegistry holds three operations under ScopeNone: test.meshonly.Proxied, a
-// mesh-only declaration with no Func (as cortex's inference declarations are
+// mesh-only declaration with no Func (as an operation another node serves is
 // registered by a proxy); test.meshonly.Local, a mesh-only declaration with a Func;
 // and test.bridged.Proxied, an ordinary proxy, the control proving the harness
 // dials. Each carries a middleware counting the requests it sees.

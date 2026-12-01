@@ -76,7 +76,8 @@ var (
 // accepts one *HWPCaller, the type whose every send entry asks the admission, and
 // refuses any other caller and any replacement with ErrCallerSealed, leaving the
 // one in force. Without an admission it replaces the caller and returns nil, which
-// endpoints that declare none (help.orbtr.io's standalone swap) and tests rely on.
+// endpoints that declare none (a standalone endpoint swapping its caller) and
+// tests rely on.
 func SetCaller(c Caller) error {
 	globalMu.Lock()
 	defer globalMu.Unlock()

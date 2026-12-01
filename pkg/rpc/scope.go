@@ -152,8 +152,8 @@ func EnforceScope(ctx context.Context, h *Handler, policy rpcscope.PresencePolic
 // CheckPoint is what a call is judged under: the presence and authorization
 // policies EnforceScope applies and the recorder each refusal is recorded
 // through before it returns. *Registry is one. A server that dispatches a call
-// outside a Registry's Dispatch and HTTP bridge (node.orbtr.io's per-partition
-// mesh dispatch, whose resolver holds the three) is another, and judges it with
+// outside a Registry's Dispatch and HTTP bridge (a host's per-partition mesh
+// dispatch, whose resolver holds the three) is another, and judges it with
 // EnforceAt.
 type CheckPoint interface {
 	PresencePolicy() rpcscope.PresencePolicy
