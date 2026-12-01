@@ -35,8 +35,8 @@ type RoleRelease struct {
 	// GroupRoles maps a group to the role whose endorsement releases its key.
 	// A group it does not name is released as DatabasesConfig states.
 	GroupRoles map[string]string
-	// SecretRoles maps a named secret the host holds outside any group (an
-	// organisation token, a group's token) to the role whose endorsement
+	// SecretRoles maps a named secret the host holds outside any group (a
+	// platform account token, a group's token) to the role whose endorsement
 	// releases it. Each is endorsed when Initialize opens the groups and
 	// renewed with them; the host reads the secret only once SecretReleased
 	// answers nil for its name.
