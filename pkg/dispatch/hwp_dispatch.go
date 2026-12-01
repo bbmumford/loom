@@ -1213,7 +1213,7 @@ func settleUnanswered(callerCtx, attemptCtx context.Context, cb *CircuitBreaker)
 // buildRPCRequest creates an RPCRequest with deadline propagation and unique ID.
 // gradeTimeout overrides the default if positive (from session grade).
 func buildRPCRequest(role, method string, payload []byte, remaining time.Duration, gradeTimeout ...time.Duration) *pb.RPCRequest {
-	return buildRPCRequestCtx(nil, role, method, payload, remaining, gradeTimeout...)
+	return buildRPCRequestCtx(context.Background(), role, method, payload, remaining, gradeTimeout...)
 }
 
 // CallNode implements TargetedCaller: dispatch to ONE named node, or fail.

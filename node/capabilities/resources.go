@@ -127,8 +127,8 @@ func calculateMaxRoles(memoryMB int64, cpuCores int) int {
 // This is used for task bidding and load balancing
 func calculateCapacity() float64 {
 	// Try to get real-time metrics
-	var cpuPercent float64 = 20.0 // Default: assume 20% CPU usage
-	var memPercent float64 = 20.0 // Default: assume 20% memory usage
+	var cpuPercent = 20.0 // Default: assume 20% CPU usage
+	var memPercent = 20.0 // Default: assume 20% memory usage
 
 	// Get CPU usage
 	if percentages, err := cpu.Percent(0, false); err == nil && len(percentages) > 0 {

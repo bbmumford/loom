@@ -257,7 +257,7 @@ func (t *MeshDBTransport) Dial(ctx context.Context, nodeID, key string) (mesh.Co
 						deadline = time.Now().Add(t.timing.header)
 					}
 					if err := writeMeshDBHeader(s, key, deadline); err != nil {
-						s.Close()
+						closeDiscarded(s)
 						return nil, err
 					}
 					return &meshDBConn{Stream: s, local: t.localID, remote: nodeID, key: key}, nil
@@ -417,7 +417,7 @@ func (t *MeshDBTransport) Stop() {
 	}
 	t.cancel()
 	for _, ln := range lns {
-		ln.Close()
+		closeDiscarded(ln)
 	}
 	for _, p := range peers {
 		p.stop()

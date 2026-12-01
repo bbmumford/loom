@@ -138,13 +138,15 @@ func (ds *DiskStore) Put(hash Hash, data []byte) error {
 		return fmt.Errorf("storage: create temp chunk: %w", err)
 	}
 	tmpName := tmp.Name()
+	// A failed write or sync returns its own error and the temporary chunk is
+	// abandoned, so closing it only releases the handle.
 	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("storage: write chunk: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 		return fmt.Errorf("storage: sync chunk: %w", err)
 	}

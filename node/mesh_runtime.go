@@ -256,12 +256,15 @@ func (rt *Runtime) AcceptIncomingMeshSession(ctx context.Context, conn net.Conn,
 	if err != nil {
 		dbgNodeTLS.Printf("Aether setup failed for %s: %v", truncID(nodeID), err)
 		log.Printf("[AETHER] Setup failed for %s: %v", truncID(nodeID), err)
-		conn.Close()
+		closeDiscarded(conn)
 		return
 	}
 
 	if rt.connMgr != nil {
-		rt.connMgr.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
+		// AcceptMeshConnection logs a refusal and closes the session before it
+		// returns the error, and an accepted session owes no dial accounting, so
+		// the result is not acted on here.
+		_ = rt.connMgr.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
 			Session:       session,
 			NodeID:        nodeID,
 			Region:        region,
@@ -302,7 +305,7 @@ func (rt *Runtime) DialAndAcceptMesh(ctx context.Context, conn net.Conn,
 	session, err := rt.setupMeshSession(ctx, conn, nodeID, proto, true, dialedPeerID(proto))
 	if err != nil {
 		log.Printf("[AETHER] Dial setup failed for %s: %v", truncID(nodeID), err)
-		conn.Close()
+		closeDiscarded(conn)
 		rt.recordFailedMeshDial(nodeID, proto, owns)
 		return
 	}
@@ -360,7 +363,7 @@ func (rt *Runtime) DialAndAcceptMesh(ctx context.Context, conn net.Conn,
 		// closed, so the dial failed the same way as a refused setup.
 		if err != nil {
 			log.Printf("[AETHER] Dial refused for %s: %v", truncID(nodeID), err)
-			conn.Close()
+			closeDiscarded(conn)
 			rt.recordFailedMeshDial(nodeID, proto, owns)
 		}
 	}

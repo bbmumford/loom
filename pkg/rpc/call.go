@@ -168,7 +168,7 @@ func CallNodeRaw(ctx context.Context, nodeID, handler string, payload []byte) ([
 func newInstance[T proto.Message]() T {
 	var zero T
 	t := reflect.TypeOf(zero)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		return reflect.New(t.Elem()).Interface().(T)
 	}
 	return zero

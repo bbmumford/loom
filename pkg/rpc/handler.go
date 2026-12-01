@@ -260,7 +260,7 @@ func NewInstance(hint proto.Message) proto.Message {
 	// Always use reflect to create a genuine zero-value instance.
 	// proto.Clone of typed nil returns typed nil (not safe to use).
 	t := reflect.TypeOf(hint)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	return reflect.New(t).Interface().(proto.Message)

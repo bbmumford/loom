@@ -88,7 +88,9 @@ func (b *Bridge) serveStream(w http.ResponseWriter, r *http.Request, h *rpc.Hand
 	case !s.started:
 		writeBridgeError(w, handlerError(err, h.FQN()))
 	case ctx.Err() == nil:
-		s.writeFrame("error", "", errorFrame(err))
+		// The stream ends with this frame either way; a failed write means the
+		// client has gone, and nothing follows it.
+		_ = s.writeFrame("error", "", errorFrame(err))
 	}
 }
 

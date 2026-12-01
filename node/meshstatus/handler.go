@@ -247,6 +247,9 @@ func NewHandler(provider RuntimeProvider, platform ports.PlatformInfo, startTime
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-cache, no-store")
-		json.NewEncoder(w).Encode(resp)
+		// Encode marshals the response whole and writes it once; the handler
+		// has nothing else to send, so a failure (the client gone, or a value
+		// JSON cannot carry) is not acted on.
+		_ = json.NewEncoder(w).Encode(resp)
 	}
 }

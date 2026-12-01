@@ -127,7 +127,7 @@ func (p *meshDBPeer) stop() {
 	ch := p.ch
 	p.mu.Unlock()
 	if ch != nil {
-		ch.mux.Close()
+		closeDiscarded(ch.mux)
 	}
 	<-p.done
 }
@@ -229,7 +229,7 @@ func (p *meshDBPeer) serve(st aether.Stream) time.Duration {
 		mux, err = yamux.Server(conn, cfg)
 	}
 	if err != nil {
-		conn.Close()
+		closeDiscarded(conn)
 		log.Printf("[MESHDB] channel to %s: %v", truncID(p.id), err)
 		return 0
 	}
@@ -237,7 +237,7 @@ func (p *meshDBPeer) serve(st aether.Stream) time.Duration {
 	p.mu.Lock()
 	if p.ctx.Err() != nil {
 		p.mu.Unlock()
-		mux.Close()
+		closeDiscarded(mux)
 		return 0
 	}
 	p.ch = ch
@@ -258,7 +258,7 @@ func (p *meshDBPeer) serve(st aether.Stream) time.Duration {
 			p.t.serveInbound(ch, s)
 		}()
 	}
-	mux.Close()
+	closeDiscarded(mux)
 	p.mu.Lock()
 	if p.ch == ch {
 		p.ch = nil
@@ -291,18 +291,18 @@ func (t *MeshDBTransport) serveInbound(ch *meshDBChannel, s *yamux.Stream) {
 	if err != nil {
 		t.refused.Add(1)
 		log.Printf("[MESHDB] refused a stream from %s for %q: %v", truncID(remote), key, err)
-		s.Close()
+		closeDiscarded(s)
 		return
 	}
 	c := &meshDBConn{Stream: s, local: t.localID, remote: remote, key: key}
 	select {
 	case ln.ch <- c:
 	case <-ln.closed:
-		s.Close()
+		closeDiscarded(s)
 	case <-ch.mux.CloseChan():
-		s.Close()
+		closeDiscarded(s)
 	case <-t.ctx.Done():
-		s.Close()
+		closeDiscarded(s)
 	}
 }
 

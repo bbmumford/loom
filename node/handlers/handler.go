@@ -1281,10 +1281,15 @@ func reconcileTransportPartition(ctx context.Context, identity scope.Authenticat
 	return nil
 }
 
-// extractContextMap extracts the RPCRequest context map from context.Context values.
-// This checks the "rpc_context" key set by middleware or transport layers.
+// rpcContextKey is the context key injectRPCContext stores the request's RPC
+// context map under; a type of this package's own keeps a value another
+// package stores under any key from being read as that map.
+type rpcContextKey struct{}
+
+// extractContextMap extracts the RPCRequest context map injectRPCContext stored
+// in ctx.
 func extractContextMap(ctx context.Context) map[string]interface{} {
-	if m, ok := ctx.Value("rpc_context").(map[string]interface{}); ok {
+	if m, ok := ctx.Value(rpcContextKey{}).(map[string]interface{}); ok {
 		return m
 	}
 	return nil
@@ -1298,7 +1303,7 @@ func injectRPCContext(ctx context.Context, reqCtx map[string]interface{}) contex
 	if len(reqCtx) == 0 {
 		return ctx
 	}
-	// Merge with any existing rpc_context already set (e.g., by middleware)
+	// Merge with any RPC context map already stored in ctx
 	existing := extractContextMap(ctx)
 	merged := make(map[string]interface{}, len(reqCtx)+len(existing))
 	for k, v := range existing {
@@ -1307,7 +1312,7 @@ func injectRPCContext(ctx context.Context, reqCtx map[string]interface{}) contex
 	for k, v := range reqCtx {
 		merged[k] = v
 	}
-	return context.WithValue(ctx, "rpc_context", merged)
+	return context.WithValue(ctx, rpcContextKey{}, merged)
 }
 
 // Dispatch looks up a handler by name and executes it as an RPC, running
@@ -1470,7 +1475,7 @@ func (h ResolvedHandler) dispatchRPC(
 			}
 			// The rejection alone answers a Before refusal, so the error
 			// keepRefusalKind returns is not handed on.
-			keepRefusalKind(rejection, re, err)
+			_ = keepRefusalKind(rejection, re, err)
 			return rejection, nil
 		}
 	}

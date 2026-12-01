@@ -130,7 +130,11 @@ func (a *AuditLogger) writeLog(msg string) {
 		log.Printf("[AUDIT] Failed to open audit log: %v", err)
 		return
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			log.Printf("[AUDIT] Failed to close audit log: %v", err)
+		}
+	}()
 
 	if _, err := f.WriteString(msg); err != nil {
 		log.Printf("[AUDIT] Failed to write audit log: %v", err)

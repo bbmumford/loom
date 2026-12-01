@@ -130,7 +130,9 @@ func (b *GatewayBinding) reportError(err error) {
 	if b.errHandler != nil {
 		b.errHandler(err)
 	}
-	defer func() { recover() }()
+	// errCh is closed when the binding stops; a send racing that close panics,
+	// and recovering drops the report with the panic, so its value is unused.
+	defer func() { _ = recover() }()
 	select {
 	case b.errCh <- err:
 	default:

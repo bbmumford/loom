@@ -917,7 +917,7 @@ cleanup:
 		// *Locked: this block already holds m.mu, and sync.Mutex is not
 		// reentrant — the unlocked variant would self-deadlock.
 		sameRegionSameOrigin := m.isSameRegionSameOriginLocked(peer)
-		if stuckCt >= stallTransientThreshold && !(sameRegionSameOrigin && opts.Proto == ProtoNoiseUDP) {
+		if stuckCt >= stallTransientThreshold && (!sameRegionSameOrigin || opts.Proto != ProtoNoiseUDP) {
 			m.recordDialFailure(nodeID, opts.Proto)
 			log.Printf("[AETHER] %s: session stuck on %s (grade %s, stuckCount=%d ≥ %d) — escalated to exponential dial-failure cooldown",
 				truncID(nodeID), opts.Proto, GradeForProtocol(opts.Proto), stuckCt, stallTransientThreshold)
@@ -957,8 +957,11 @@ cleanup:
 	if m.resumeStore != nil {
 		if sessionKey := opts.Session.SessionKey(); sessionKey != nil {
 			if token, err := resume.GenerateToken(sessionKey); err == nil {
-				m.resumeStore.Save(nodeID, token, sessionKey)
-				log.Printf("[AETHER] %s: saved resume token for 0-RTT", truncID(nodeID))
+				if err := m.resumeStore.Save(nodeID, token, sessionKey); err != nil {
+					log.Printf("[AETHER] %s: resume token not saved: %v", truncID(nodeID), err)
+				} else {
+					log.Printf("[AETHER] %s: saved resume token for 0-RTT", truncID(nodeID))
+				}
 			}
 		}
 	}
@@ -1179,7 +1182,7 @@ func (m *ConnectionManager) completeProving(nodeID string, ps *provingSession, o
 	log.Printf("[DISPATCH-TRACE] proving complete: peer=%s oldProto=%s newProto=%s closingOld=%v newStillCurrent=%v",
 		truncID(nodeID), old.Protocol(), session.Protocol(), !old.IsClosed() && newStillCurrent, newStillCurrent)
 	if newStillCurrent && !old.IsClosed() {
-		go old.Close()
+		go closeDiscarded(old)
 	}
 	// Bill walker-initiated proving success only when the new session was
 	// still the dispatch entry at the moment proving completed. Anything else
@@ -1327,14 +1330,14 @@ func (m *ConnectionManager) registerMeshSession(ctx context.Context, nodeID stri
 						truncID(nodeID), session.Protocol(), old.Protocol(), newGrade, truncID(oldInitiator), truncID(newInitiator))
 					m.recordDedupRejectLocked(nodeID, session.Protocol().String())
 					m.dispatchMu.Unlock()
-					go session.Close()
+					go closeDiscarded(session)
 					return false
 				}
 				// New wins — replace old.
 				log.Printf("[AETHER] Replacing %s session for %s (tie-break: new initiator=%s wins over existing=%s)",
 					session.Protocol(), truncID(nodeID), truncID(newInitiator), truncID(oldInitiator))
 				m.evictGossipOwnerLocked(nodeID, "tie-break-replace")
-				go old.Close()
+				go closeDiscarded(old)
 				delete(m.sessionInitiators, old)
 				m.meshSessions[nodeID] = session
 				m.meshSessionInitiators[nodeID] = isInitiator
@@ -1377,7 +1380,7 @@ func (m *ConnectionManager) registerMeshSession(ctx context.Context, nodeID stri
 					session.Protocol(), truncID(nodeID), old.Protocol(), newGrade)
 				log.Printf("[DISPATCH-TRACE] register exit: peer=%s decision=reject-same-initiator-old-alive newProto=%s oldProto=%s grade=%d",
 					truncID(nodeID), session.Protocol(), old.Protocol(), newGrade)
-				go session.Close()
+				go closeDiscarded(session)
 				return false
 			}
 
@@ -1435,7 +1438,7 @@ func (m *ConnectionManager) registerMeshSession(ctx context.Context, nodeID stri
 		// Cancel any existing proving session for this peer
 		if prev, exists := m.proving[nodeID]; exists {
 			prev.timer.Stop()
-			go prev.oldSession.Close()
+			go closeDiscarded(prev.oldSession)
 		}
 
 		// Walker attribution: if the peer was tagged by the proactive
@@ -1754,7 +1757,6 @@ func (m *ConnectionManager) GetMeshSession(nodeID string) (aether.Session, bool)
 	mpExists := false
 	mpPrimaryClosed := false
 	mpAllClosed := 0
-	mpAllOpen := 0
 	if mgr, ok := m.GetMultipathManager(nodeID); ok {
 		mpExists = true
 		// Quality-driven pick comes first. PickByQuality returns
@@ -1773,7 +1775,6 @@ func (m *ConnectionManager) GetMeshSession(nodeID string) (aether.Session, bool)
 				continue
 			}
 			if !sess.IsClosed() {
-				mpAllOpen++
 				return sess, true
 			}
 			mpAllClosed++

@@ -144,7 +144,9 @@ func (s *FilePeerStore) Save() error {
 		return fmt.Errorf("write temp peer file: %w", err)
 	}
 	if err := os.Rename(tmpFile, s.config.FilePath); err != nil {
-		os.Remove(tmpFile)
+		// The rename's error is returned; the temporary file is only cleared
+		// away, and the next save truncates it.
+		_ = os.Remove(tmpFile)
 		return fmt.Errorf("rename peer file: %w", err)
 	}
 

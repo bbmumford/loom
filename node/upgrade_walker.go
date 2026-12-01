@@ -444,7 +444,7 @@ func (m *ConnectionManager) probeUpgrade(ctx context.Context, c upgradeCandidate
 		log.Printf("[upgrade-walker] %s: probe %s returned non-BaseConnection (%T) — closing",
 			truncID(c.peerNodeID), c.target, session)
 		if session != nil {
-			session.Close()
+			closeDiscarded(session)
 		}
 		return
 	}

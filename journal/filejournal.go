@@ -89,17 +89,19 @@ func Open(dir string) (*FileJournal, error) {
 	if err != nil {
 		return nil, fmt.Errorf("journal: open: %w", err)
 	}
+	// Each failure below returns its own error; closing f only releases the
+	// handle of a journal that is not opened, so the close's result is dropped.
 	validEnd, head, err := scanLastValid(f)
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	if err := f.Truncate(validEnd); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("journal: truncate torn tail: %w", err)
 	}
 	if _, err := f.Seek(0, io.SeekEnd); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return &FileJournal{
@@ -287,7 +289,8 @@ func (j *FileJournal) Replay(ctx context.Context, from ports.Watermark, topics [
 	go func() {
 		defer close(out)
 		defer j.dropSub(id)
-		defer readF.Close()
+		// readF is a read-only handle, so closing it cannot lose a write.
+		defer func() { _ = readF.Close() }()
 		// 1. History: everything in (from, historyEnd].
 		var hdr [8]byte
 		for {
@@ -363,7 +366,8 @@ func (j *FileJournal) ReplayUntil(ctx context.Context, from, to ports.Watermark,
 	out := make(chan ports.Record, 256)
 	go func() {
 		defer close(out)
-		defer readF.Close()
+		// readF is a read-only handle, so closing it cannot lose a write.
+		defer func() { _ = readF.Close() }()
 		var hdr [8]byte
 		for {
 			if _, err := io.ReadFull(readF, hdr[:]); err != nil {
@@ -494,7 +498,7 @@ func (j *FileJournal) Compact(_ context.Context, upTo ports.Watermark) error {
 		if writeErr != nil {
 			return
 		}
-		if !(e.W > upTo || latest[slotKey(e.R)] == e.W) {
+		if e.W <= upTo && latest[slotKey(e.R)] != e.W {
 			return
 		}
 		payload, err := json.Marshal(e)
@@ -513,16 +517,22 @@ func (j *FileJournal) Compact(_ context.Context, upTo ports.Watermark) error {
 			writeErr = err
 		}
 	}); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
+		// The compaction stops with err and the journal keeps its file; the
+		// temporary copy is only cleared away, so neither result is acted on.
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
 		return err
 	}
 	if writeErr == nil {
 		writeErr = tmp.Sync()
 	}
-	tmp.Close()
+	// After a successful Sync every byte of the copy is on disk, so Close only
+	// releases the handle; after a failed write the copy is abandoned below.
+	_ = tmp.Close()
 	if writeErr != nil {
-		os.Remove(tmpPath)
+		// The copy never replaces the journal, and the next compaction's
+		// os.Create truncates a copy left behind, so the result is dropped.
+		_ = os.Remove(tmpPath)
 		return writeErr
 	}
 
@@ -540,7 +550,8 @@ func (j *FileJournal) Compact(_ context.Context, upTo ports.Watermark) error {
 		return err
 	}
 	if _, err := f.Seek(0, io.SeekEnd); err != nil {
-		f.Close()
+		// The seek's error is returned; the handle is only released.
+		_ = f.Close()
 		return err
 	}
 	j.f = f
@@ -553,7 +564,8 @@ func (j *FileJournal) scanLocked(fn func(entry)) error {
 	if err != nil {
 		return err
 	}
-	defer readF.Close()
+	// readF is a read-only handle, so closing it cannot lose a write.
+	defer func() { _ = readF.Close() }()
 	var hdr [8]byte
 	for {
 		if _, err := io.ReadFull(readF, hdr[:]); err != nil {

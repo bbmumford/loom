@@ -65,9 +65,8 @@ func (c *TLSConfig) BuildTLSConfig() (*tls.Config, error) {
 			tls.TLS_CHACHA20_POLY1305_SHA256,
 			tls.TLS_AES_128_GCM_SHA256,
 		},
-		PreferServerCipherSuites: true,
-		SessionTicketsDisabled:   false,
-		Renegotiation:            tls.RenegotiateNever,
+		SessionTicketsDisabled: false,
+		Renegotiation:          tls.RenegotiateNever,
 	}
 
 	return tlsConfig, nil

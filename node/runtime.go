@@ -60,6 +60,14 @@ import (
 	"google.golang.org/grpc"
 )
 
+// closeDiscarded closes something its caller is finished with, when the close's
+// result changes nothing the caller does next: a connection, session or stream
+// that was refused, replaced or failed during setup, one whose serving goroutine
+// is ending, a response body already read or abandoned, or a listener or store
+// being let go. The caller's own decision (the error it returns, the session it
+// keeps) stands whatever Close reports, so Close's error is not acted on.
+func closeDiscarded(c io.Closer) { _ = c.Close() }
+
 // upgradedConn wraps a 101-upgraded HTTP connection for bidirectional use.
 // Reads go through resp.Body (which buffers from the TLS conn); writes go
 // directly to the captured TLS conn.
@@ -68,9 +76,12 @@ type upgradedConn struct {
 	writer net.Conn      // captured TLS conn
 }
 
-func (c *upgradedConn) Read(b []byte) (int, error)         { return c.reader.Read(b) }
-func (c *upgradedConn) Write(b []byte) (int, error)        { return c.writer.Write(b) }
-func (c *upgradedConn) Close() error                       { c.reader.Close(); return c.writer.Close() }
+func (c *upgradedConn) Read(b []byte) (int, error)  { return c.reader.Read(b) }
+func (c *upgradedConn) Write(b []byte) (int, error) { return c.writer.Write(b) }
+
+// Close releases the response body, which reads from the connection writer
+// holds, and reports closing that connection, the result that matters.
+func (c *upgradedConn) Close() error                       { closeDiscarded(c.reader); return c.writer.Close() }
 func (c *upgradedConn) LocalAddr() net.Addr                { return c.writer.LocalAddr() }
 func (c *upgradedConn) RemoteAddr() net.Addr               { return c.writer.RemoteAddr() }
 func (c *upgradedConn) SetDeadline(t time.Time) error      { return c.writer.SetDeadline(t) }
@@ -162,7 +173,7 @@ func (rt *Runtime) dialSeed(ctx context.Context, host string, roots *x509.CertPo
 			}
 			tlsConn := tls.Client(rawConn, &tls.Config{ServerName: tlsHost, RootCAs: roots})
 			if err := tlsConn.HandshakeContext(ctx); err != nil {
-				rawConn.Close()
+				closeDiscarded(rawConn)
 				return nil, err
 			}
 			capturedConn = tlsConn
@@ -182,14 +193,14 @@ func (rt *Runtime) dialSeed(ctx context.Context, host string, roots *x509.CertPo
 	}
 
 	if resp.StatusCode != http.StatusSwitchingProtocols {
-		resp.Body.Close()
+		closeDiscarded(resp.Body)
 		rt.recordVL1DialFailure()
 		return nil, fmt.Errorf("%s rejected VL1 upgrade (status %d)", host, resp.StatusCode)
 	}
 
 	remoteNodeID := aether.NormalizeNodeID(resp.Header.Get("X-VL1-Node-ID"))
 	if remoteNodeID == "" {
-		resp.Body.Close()
+		closeDiscarded(resp.Body)
 		return nil, fmt.Errorf("%s did not provide node ID", host)
 	}
 
@@ -284,7 +295,7 @@ func (rt *Runtime) ingestPeerReachRecord(ctx context.Context, host, remoteNodeID
 		log.Printf("[NODE] Bootstrap: fetch %s/mesh/reach/%s: %v (gossip will recover)", host, truncID(remoteNodeID), err)
 		return
 	}
-	defer resp.Body.Close()
+	defer closeDiscarded(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("[NODE] Bootstrap: %s/mesh/reach/%s status %d (gossip will recover)", host, truncID(remoteNodeID), resp.StatusCode)
 		return
@@ -821,7 +832,7 @@ func Initialize(cfg Config) (*Runtime, error) {
 
 			meshLedger, err := storage.NewLocalDBLedger(ladDB, ledgerCfg)
 			if err != nil {
-				ladDB.Close()
+				closeDiscarded(ladDB)
 				cancel()
 				return nil, fmt.Errorf("create LAD ledger: %w", err)
 			}
@@ -958,7 +969,9 @@ func Initialize(cfg Config) (*Runtime, error) {
 							return nil, fmt.Errorf("create dedicated transport for partition %s: %w", tc.PartitionID, err)
 						}
 						rt.attachIntraOriginForwarder(tr, "partition:"+tc.PartitionID)
-						rt.transportMgr.Register(tid, tr)
+						// cfg.Validate refused an empty or repeated partition ID before this,
+						// and the manager made above is open, so Register cannot fail here.
+						_ = rt.transportMgr.Register(tid, tr)
 						rt.listenTransports = append(rt.listenTransports, tr)
 						rt.listenPartitionIDs = append(rt.listenPartitionIDs, tc.PartitionID)
 						log.Printf("[NODE] VL1 dedicated transport for partition %s on :%d", tc.PartitionID, tc.UDPPort)
@@ -973,7 +986,8 @@ func Initialize(cfg Config) (*Runtime, error) {
 							cancel()
 							return nil, fmt.Errorf("register partition %s on shared transport: %w", tc.PartitionID, err)
 						}
-						rt.transportMgr.Register(tid, rt.sharedTransport)
+						// As for a dedicated transport: Register cannot fail here.
+						_ = rt.transportMgr.Register(tid, rt.sharedTransport)
 						log.Printf("[NODE] VL1 partition %s registered on shared transport", tc.PartitionID)
 					}
 				}
@@ -2667,7 +2681,7 @@ func (rt *Runtime) bootstrapFromAnchor(ctx context.Context, cfg Config) (bool, e
 			fetchErr = err
 			continue
 		}
-		defer resp.Body.Close()
+		defer closeDiscarded(resp.Body)
 
 		if resp.StatusCode != http.StatusOK {
 			log.Printf("[NODE] Anchor %s returned status %d", url, resp.StatusCode)
@@ -2772,9 +2786,9 @@ func (rt *Runtime) bootstrapPeers(ctx context.Context, cfg Config) error {
 				region: region,
 			})
 
-			result.resp.Body.Close()
+			closeDiscarded(result.resp.Body)
 			if result.rawConn != nil {
-				result.rawConn.Close()
+				closeDiscarded(result.rawConn)
 			}
 			log.Printf("[NODE] Bootstrap: %s discovery complete, connection closed (ConnectionManager will re-dial)", host)
 		}
@@ -3060,7 +3074,7 @@ func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener a
 
 			go func(conn aether.Connection, sCtx context.Context) {
 				defer func() {
-					conn.Close()
+					closeDiscarded(conn)
 					log.Printf("[NODE] Connection closed from %s", conn.RemoteNodeID().Short())
 				}()
 
@@ -3075,7 +3089,9 @@ func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener a
 					rt.AcceptIncomingMeshSession(sCtx, netConn, nodeID, ParseProtocol(transportType), "", "", "", "")
 				} else {
 					// No ConnectionManager — serve as raw RPC (early boot)
-					rt.rpcServer.ServeSession(sCtx, conn)
+					if err := rt.rpcServer.ServeSession(sCtx, conn); err != nil && err != context.Canceled && err != io.EOF {
+						log.Printf("[RPC] Session error from %s: %v", conn.RemoteNodeID().Short(), err)
+					}
 				}
 			}(session, sessionCtx)
 		}
@@ -3084,7 +3100,7 @@ func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener a
 
 // serveRawRPC serves a session as raw binary TLV RPC (no mux).
 func (rt *Runtime) serveRawRPC(ctx context.Context, sess aether.Connection) {
-	defer sess.Close()
+	defer closeDiscarded(sess)
 	if rt.rpcServer == nil {
 		return
 	}
@@ -3103,7 +3119,7 @@ func (rt *Runtime) runQUICListener(ctx context.Context, quicTr *quictransport.Qu
 	if err != nil {
 		return fmt.Errorf("start QUIC listener: %w", err)
 	}
-	defer listener.Close()
+	defer closeDiscarded(listener)
 
 	log.Printf("[NODE] QUIC listener started on %s", listener.Addr())
 
@@ -3130,11 +3146,11 @@ func (rt *Runtime) runQUICListener(ctx context.Context, quicTr *quictransport.Qu
 		go func(s aether.Connection) {
 			defer func() {
 				rt.UnregisterSession(s.RemoteNodeID())
-				s.Close()
+				closeDiscarded(s)
 			}()
 
 			nodeID := string(s.RemoteNodeID())
-			conn := s.(aether.Connection).NetConn()
+			conn := s.NetConn()
 			log.Printf("[NODE] QUIC session accepted from %s, negotiating Aether", s.RemoteNodeID().Short())
 			// QUIC handshake carries no service-name claim, so let gossip
 			// propagate the peer's Member record.
@@ -3332,7 +3348,8 @@ func swarmGradeFromInternal(g Grade) swarmpbGrade {
 func generateAuthToken(networkKey []byte) string {
 	timestamp := time.Now().Unix()
 	h := hmac.New(sha256.New, networkKey)
-	h.Write([]byte(fmt.Sprintf("mesh-snapshot:%d", timestamp)))
+	// A hash.Hash's Write never returns an error, so Fprintf's is always nil.
+	_, _ = fmt.Fprintf(h, "mesh-snapshot:%d", timestamp)
 	signature := hex.EncodeToString(h.Sum(nil))
 	return fmt.Sprintf("v1.%d.%s", timestamp, signature)
 }
@@ -3685,7 +3702,7 @@ func (rt *Runtime) handleHijackSession(hs wstransport.HijackSession) {
 
 	rt.recordVL1Connection()
 	defer func() {
-		hs.Conn.Close()
+		closeDiscarded(hs.Conn)
 		rt.recordVL1Disconnection()
 		log.Printf("[HIJACK] Connection closed from %s", truncID(remoteNodeID))
 	}()
@@ -3745,7 +3762,7 @@ func (rt *Runtime) startGRPCAcceptLoop(ctx context.Context) {
 				}
 				sess := incoming.Session
 				rt.Go("grpc.session_handler", func() {
-					defer sess.Close()
+					defer closeDiscarded(sess)
 					nodeID := aether.NormalizeNodeID(string(sess.RemoteNodeID()))
 					conn := sess.NetConn()
 					log.Printf("[AETHER] gRPC connection from %s", truncID(nodeID))
@@ -3943,7 +3960,10 @@ func (rt *Runtime) ConnectivityTestHandler() http.HandlerFunc {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-cache, no-store")
-		json.NewEncoder(w).Encode(result)
+		// Encode marshals the result whole and writes it once; the handler has
+		// nothing else to send, so a failure (the client gone, or a value JSON
+		// cannot carry) is not acted on.
+		_ = json.NewEncoder(w).Encode(result)
 	}
 }
 
@@ -4041,36 +4061,39 @@ func (rt *Runtime) handleVL1Upgrade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Write the 101 Switching Protocols response ourselves over the hijacked connection
+	// rw buffers every line of this response; a write error stays in its
+	// bufio.Writer and the Flush below reports it, so each write's own result
+	// is dropped.
 	_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\n")
 	_, _ = rw.WriteString("Upgrade: vl1\r\n")
 	_, _ = rw.WriteString("Connection: Upgrade\r\n")
-	_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Node-ID: %s\r\n", string(rt.identity.NodeID)))
+	_, _ = fmt.Fprintf(rw, "X-VL1-Node-ID: %s\r\n", string(rt.identity.NodeID))
 	join.writeHeaders(rw)
-	_, _ = rw.WriteString(fmt.Sprintf("X-VL1-UDP-Port: %d\r\n", rt.cfg.VL1.UDPPort))
+	_, _ = fmt.Fprintf(rw, "X-VL1-UDP-Port: %d\r\n", rt.cfg.VL1.UDPPort)
 	if rt.cfg.VL1.FailoverPort > 0 {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Failover-Port: %d\r\n", rt.cfg.VL1.FailoverPort))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Failover-Port: %d\r\n", rt.cfg.VL1.FailoverPort)
 	}
 	// Advertise service name and region so peers can build member records
 	if rt.cfg.ServiceName != "" {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Service-Name: %s\r\n", rt.cfg.ServiceName))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Service-Name: %s\r\n", rt.cfg.ServiceName)
 	}
-	_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Region: %s\r\n", rt.cfg.Platform.Region()))
+	_, _ = fmt.Fprintf(rw, "X-VL1-Region: %s\r\n", rt.cfg.Platform.Region())
 	if len(rt.cfg.Roles) > 0 {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Roles: %s\r\n", strings.Join(rt.cfg.Roles, ",")))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Roles: %s\r\n", strings.Join(rt.cfg.Roles, ","))
 	}
 	// Advertise private IP for internal mesh networking (discovered from interfaces)
 	if privateIP := rt.discoverPrivateIP(); privateIP != "" {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Private-IP: %s\r\n", privateIP))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Private-IP: %s\r\n", privateIP)
 	}
 	// Advertise STUN-discovered public IP for cross-network UDP
 	if ip := rt.getPublicIP(); ip != "" {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Public-IP: %s\r\n", ip))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Public-IP: %s\r\n", ip)
 	}
 	// Reflect the client's observed public IP (the address the rate limit is
 	// keyed on: the connection's peer, or the client the trusted edge names).
 	// This lets the client correct its STUN-discovered IP when behind NAT/proxy
 	if ip != "" && ip != "127.0.0.1" && ip != "0.0.0.0" {
-		_, _ = rw.WriteString(fmt.Sprintf("X-VL1-Observed-IP: %s\r\n", ip))
+		_, _ = fmt.Fprintf(rw, "X-VL1-Observed-IP: %s\r\n", ip)
 	}
 	_, _ = rw.WriteString("\r\n")
 	if err := rw.Flush(); err != nil {
@@ -4116,7 +4139,9 @@ func (rt *Runtime) handleVL1Upgrade(w http.ResponseWriter, r *http.Request) {
 	if clientNodeID != "" && rt.ledger != nil {
 		var clientPort int
 		if clientUDPPort != "" {
-			fmt.Sscanf(clientUDPPort, "%d", &clientPort)
+			// A port that does not parse leaves clientPort 0, which the next
+			// check replaces with this node's own UDP port.
+			_, _ = fmt.Sscanf(clientUDPPort, "%d", &clientPort)
 		}
 		if clientPort == 0 {
 			clientPort = rt.cfg.VL1.UDPPort
@@ -4402,7 +4427,7 @@ func (rt *Runtime) discoverPrivateIP() string {
 				continue
 			}
 			localAddr := conn.LocalAddr().(*net.UDPAddr)
-			conn.Close()
+			closeDiscarded(conn)
 			if isRoutablePrivateIP(localAddr.IP) {
 				return localAddr.IP.String()
 			}

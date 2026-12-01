@@ -64,7 +64,9 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 			// Owner-emitted or observer-synthesised tombstone. Forward
 			// as a propagating LAD tombstone so members/reach drains
 			// on every LAD-fronted consumer in lock-step with swarm.
-			cache.ApplyLocal(lad.Record{
+			// ApplyLocal fails only for a live record it cannot decode or an ACL
+			// refuses; a tombstone is applied or is a no-op, and either way nil.
+			_ = cache.ApplyLocal(lad.Record{
 				Topic:           lad.TopicReach,
 				NodeID:          nodeID,
 				Tombstone:       true,
@@ -73,7 +75,7 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 				TombstoneReason: "swarm-bridge",
 				HLCTimestamp:    r.HLC,
 			})
-			cache.ApplyLocal(lad.Record{
+			_ = cache.ApplyLocal(lad.Record{
 				Topic:           lad.TopicMember,
 				NodeID:          nodeID,
 				Tombstone:       true,
@@ -87,7 +89,8 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 			// all three: a departed node's role record left in place lingers
 			// until TTL/rebuild, and consumers (isAnchorNode, BestGradeToHandler)
 			// keep treating the dead node as an anchor.
-			cache.ApplyLocal(lad.Record{
+			// A tombstone, as above: ApplyLocal answers nil.
+			_ = cache.ApplyLocal(lad.Record{
 				Topic:           lad.TopicRole,
 				NodeID:          nodeID,
 				Tombstone:       true,

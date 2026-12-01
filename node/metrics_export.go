@@ -5,8 +5,8 @@
 package node
 
 import (
+	"bytes"
 	"fmt"
-	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -66,7 +66,12 @@ func NewMetricsExporter(cfg MetricsExporterConfig) *MetricsExporter {
 func (e *MetricsExporter) Handler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		e.writeMetrics(w)
+		// The exposition is built whole in memory, so no metric line can fail
+		// midway, and written in one go; a failed write means the scraper has
+		// gone, and its next scrape is answered afresh.
+		var buf bytes.Buffer
+		e.writeMetrics(&buf)
+		_, _ = buf.WriteTo(w)
 		e.mu.Lock()
 		e.lastScrape = time.Now()
 		e.mu.Unlock()
@@ -81,7 +86,7 @@ func (e *MetricsExporter) LastScrape() time.Time {
 }
 
 // writeMetrics writes all mesh metrics in Prometheus exposition format.
-func (e *MetricsExporter) writeMetrics(w io.Writer) {
+func (e *MetricsExporter) writeMetrics(w *bytes.Buffer) {
 	e.writeConnectionMetrics(w)
 	e.writeRTTMetrics(w)
 	e.writeServiceHealthMetrics(w)
@@ -99,7 +104,7 @@ func (e *MetricsExporter) writeMetrics(w io.Writer) {
 // alert on `mesh_subsystem_degraded{subsystem=...} > 0`. The
 // mesh_subsystem_degraded_total gauge exposes the aggregate count so a
 // monitoring client or /heartbeat consumer can trigger on a single integer.
-func (e *MetricsExporter) writeDegradedSubsystemMetrics(w io.Writer) {
+func (e *MetricsExporter) writeDegradedSubsystemMetrics(w *bytes.Buffer) {
 	fmt.Fprintf(w, "# HELP mesh_subsystem_degraded_total Count of degraded subsystems in the platform-wide health registry.\n")
 	fmt.Fprintf(w, "# TYPE mesh_subsystem_degraded_total gauge\n")
 	if e.healthRegistry == nil {
@@ -119,7 +124,7 @@ func (e *MetricsExporter) writeDegradedSubsystemMetrics(w io.Writer) {
 }
 
 // writeConnectionMetrics emits mesh_connections_total grouped by transport and grade.
-func (e *MetricsExporter) writeConnectionMetrics(w io.Writer) {
+func (e *MetricsExporter) writeConnectionMetrics(w *bytes.Buffer) {
 	conns := e.reporter.ActiveConnections()
 	if len(conns) == 0 {
 		// Emit zero-value so Prometheus knows the metric exists.
@@ -152,7 +157,7 @@ func (e *MetricsExporter) writeConnectionMetrics(w io.Writer) {
 }
 
 // writeRTTMetrics emits mesh_connection_rtt_milliseconds per peer.
-func (e *MetricsExporter) writeRTTMetrics(w io.Writer) {
+func (e *MetricsExporter) writeRTTMetrics(w *bytes.Buffer) {
 	conns := e.reporter.ActiveConnections()
 	if len(conns) == 0 {
 		return
@@ -169,7 +174,7 @@ func (e *MetricsExporter) writeRTTMetrics(w io.Writer) {
 
 // writeServiceHealthMetrics emits mesh_service_health from HealthEvaluator.
 // Value encoding: 1 = healthy, 0.5 = degraded, 0.25 = connecting, 0 = unreachable.
-func (e *MetricsExporter) writeServiceHealthMetrics(w io.Writer) {
+func (e *MetricsExporter) writeServiceHealthMetrics(w *bytes.Buffer) {
 	if e.evaluator == nil {
 		return
 	}
@@ -189,7 +194,7 @@ func (e *MetricsExporter) writeServiceHealthMetrics(w io.Writer) {
 }
 
 // writeBudgetUtilization emits mesh_connection_budget_utilization from ConnectionBudget.
-func (e *MetricsExporter) writeBudgetUtilization(w io.Writer) {
+func (e *MetricsExporter) writeBudgetUtilization(w *bytes.Buffer) {
 	fmt.Fprintf(w, "# HELP mesh_connection_budget_utilization Fraction of connection budget used (0.0 to 1.0).\n")
 	fmt.Fprintf(w, "# TYPE mesh_connection_budget_utilization gauge\n")
 
@@ -204,7 +209,7 @@ func (e *MetricsExporter) writeBudgetUtilization(w io.Writer) {
 }
 
 // writeGossipMetrics emits connection event and gossip activity counters.
-func (e *MetricsExporter) writeGossipMetrics(w io.Writer) {
+func (e *MetricsExporter) writeGossipMetrics(w *bytes.Buffer) {
 	fmt.Fprintf(w, "# HELP mesh_connection_events_total Total connection lifecycle events.\n")
 	fmt.Fprintf(w, "# TYPE mesh_connection_events_total gauge\n")
 
@@ -217,7 +222,7 @@ func (e *MetricsExporter) writeGossipMetrics(w io.Writer) {
 
 // writeSelfHealthMetrics emits mesh_self_health_status from SelfHealthMonitor.
 // Value encoding: 1 = healthy, 0.5 = lagging, 0 = stalled.
-func (e *MetricsExporter) writeSelfHealthMetrics(w io.Writer) {
+func (e *MetricsExporter) writeSelfHealthMetrics(w *bytes.Buffer) {
 	fmt.Fprintf(w, "# HELP mesh_self_health_status Health of the observability system itself (1=healthy, 0.5=lagging, 0=stalled).\n")
 	fmt.Fprintf(w, "# TYPE mesh_self_health_status gauge\n")
 
@@ -251,7 +256,7 @@ func (e *MetricsExporter) writeSelfHealthMetrics(w io.Writer) {
 // monitoring client reads that name. This windowed series carries no _total
 // suffix, which is also the correct Prometheus convention: a 5-minute window
 // is a gauge, not a monotonic counter.
-func (e *MetricsExporter) writeConnectionEventMetrics(w io.Writer) {
+func (e *MetricsExporter) writeConnectionEventMetrics(w *bytes.Buffer) {
 	if e.scaler == nil || e.scaler.EventLog() == nil {
 		return
 	}
@@ -299,7 +304,7 @@ func healthStatusToFloat(status string) float64 {
 //     being scraped — which is the one question the gauge exists to answer —
 //     and a counter that starts existing at its first non-zero value has no
 //     baseline, so the first rate() sample after boot is lost.
-func (e *MetricsExporter) writeRPCMetrics(w io.Writer) {
+func (e *MetricsExporter) writeRPCMetrics(w *bytes.Buffer) {
 	if e.rpcServer == nil {
 		return
 	}

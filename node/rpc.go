@@ -1168,7 +1168,7 @@ func (s *RPCServer) HandleIncomingSessionsForPartition(ctx context.Context, list
 			// path; this is the outer defence.
 			func(sess aether.Connection, sCtx context.Context) {
 				safeGo("rpc.ServeSession", func() {
-					defer sess.Close()
+					defer closeDiscarded(sess)
 
 					s.logger.Printf("[RPC] Accepted connection from %s (partition: %s)",
 						sess.RemoteNodeID().Short(), partitionID)

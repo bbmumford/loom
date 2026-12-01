@@ -505,14 +505,16 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 				// falls back to LAD-latency instead of role-based dispatch.
 				// Withdraw mirrors on session leave.
 				if ri := rt.route.Load(); ri != nil && ri.Router != nil {
-					ri.Router.Advertise(route.NodeID(nodeID), nil, "")
+					// With no hops only the publish can fail, and the router counts it.
+					_ = ri.Router.Advertise(route.NodeID(nodeID), nil, "")
 				}
 				log.Printf("[SWARM] SessionHook: RouteAdvertise ok peer=%s", truncID(nodeID))
 				return
 			}
 			tport.UnregisterPeer(peerID)
 			if ri := rt.route.Load(); ri != nil && ri.Router != nil {
-				ri.Router.Withdraw(route.NodeID(nodeID), "")
+				// Withdraw removes the path locally first; only its publish can fail.
+				_ = ri.Router.Withdraw(route.NodeID(nodeID), "")
 			}
 			log.Printf("[SWARM] SessionHook: UnregisterPeer + RouteWithdraw ok peer=%s", truncID(nodeID))
 		})
@@ -828,7 +830,7 @@ func (rt *Runtime) installSwarmGradeUpgradeHook(si *SwarmIntegration) {
 
 	publisher := si.Publisher
 	connMgr := rt.connMgr
-	var lastGrade Grade = GradeF
+	var lastGrade = GradeF
 	var lastMu sync.Mutex
 	rt.connMgr.scaler.AddEventSubscriber(func(_ ConnectionEvent) {
 		best := connMgr.BestActiveGrade()

@@ -31,8 +31,10 @@ func ServeWithGRPC(lis net.Listener, httpServer *http.Server, grpcServer *grpc.S
 	grpcL := m.MatchWithWriters(cmux.HTTP2MatchHeaderFieldSendSettings("content-type", "application/grpc"))
 	httpL := m.Match(cmux.Any())
 
-	go grpcServer.Serve(grpcL)
-	go httpServer.Serve(httpL)
+	// Each Serve returns when the mux closes its matched listener; m.Serve
+	// below reports the listener's own failure, so their results are dropped.
+	go func() { _ = grpcServer.Serve(grpcL) }()
+	go func() { _ = httpServer.Serve(httpL) }()
 
 	log.Printf("[NODE] HTTP+gRPC server listening on %s", lis.Addr())
 	err := m.Serve()

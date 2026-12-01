@@ -112,7 +112,9 @@ func (rt *Runtime) InitRoute(ctx context.Context, transit route.TransitMode) (*R
 	// not deferred to the next reconnect cycle.
 	if rt.connMgr != nil {
 		for _, peerID := range rt.connMgr.ActivePeers() {
-			r.Advertise(route.NodeID(peerID), nil, "")
+			// With no hops Advertise refuses nothing; its one failure is the publish,
+			// which the router counts in its own publish-error metric.
+			_ = r.Advertise(route.NodeID(peerID), nil, "")
 		}
 	}
 
@@ -127,7 +129,8 @@ func (rt *Runtime) InitRoute(ctx context.Context, transit route.TransitMode) (*R
 	if rt.swarm != nil && rt.swarm.AddressTable != nil {
 		rt.swarm.AddressTable.SetRouter(r)
 		for nodeID := range rt.swarm.AddressTable.All() {
-			r.Advertise(route.NodeID(nodeID), nil, "")
+			// As above: only the publish can fail, and the router counts it.
+			_ = r.Advertise(route.NodeID(nodeID), nil, "")
 		}
 	}
 

@@ -67,7 +67,7 @@ func (s *RPCServer) serveHandlerStream(ctx context.Context, stream aether.Stream
 		return
 	}
 	adapter := &meshMessageStream{ctx: ctx, stream: stream, id: req.Id, frames: dispatch.NewStreamFrames(stream, req.Handler, req.Id)}
-	defer adapter.Close()
+	defer closeDiscarded(adapter)
 
 	transportPartition := handlers.TransportPartitionFromContext(ctx)
 	if transportPartition != "" && s.authValidator != nil {
