@@ -21,10 +21,11 @@ import (
 	"github.com/ORBTR/aether/noise"
 	"github.com/bbmumford/loom/core/directory/gossip"
 	"github.com/bbmumford/loom/core/streams"
+	"github.com/bbmumford/swarm"
 )
 
 // loomEntryNames are the application entries every mesh session offers.
-var loomEntryNames = []string{gossip.WireVersionCodec, gossip.WireVersionReconcile, streams.WireVersionRegistry}
+var loomEntryNames = []string{gossip.WireVersionCodec, gossip.WireVersionReconcile, streams.WireVersionRegistry, swarm.WireVersionFrames}
 
 // loomNegotiatedSet is the set two peers of this build choose.
 func loomNegotiatedSet() aether.NegotiatedWireVersions {
@@ -66,7 +67,7 @@ func withLoomEntryAt(t *testing.T, name string, v uint16) aether.WireVersions {
 	return out
 }
 
-// Every mesh session offers loom's three entries, each required, and a
+// Every mesh session offers loom's four entries, each required, and a
 // caller's own entries are kept beside them, except one that uses a loom name,
 // which loom's replaces.
 func TestMeshWireVersionsCarryLoomsRequiredEntries(t *testing.T) {
@@ -93,12 +94,17 @@ func TestMeshWireVersionsCarryLoomsRequiredEntries(t *testing.T) {
 		t.Errorf("streams.registry chosen at %d, want RegistryVersion %d", v, streams.RegistryVersion)
 	}
 
+	if v, _ := set.Version(swarm.WireVersionFrames); v != swarm.FramesVersion {
+		t.Errorf("swarm.frames chosen at %d, want FramesVersion %d", v, swarm.FramesVersion)
+	}
+
 	app := aether.WireVersions{
 		{Name: "app.extra", Versions: []uint16{3}},
 		{Name: gossip.WireVersionCodec, Versions: []uint16{9}, Required: false},
+		{Name: swarm.WireVersionFrames, Versions: []uint16{9}, Required: false},
 	}
 	merged := meshWireVersions(app)
-	var extra, codec int
+	var extra, codec, frames int
 	for _, e := range merged {
 		switch e.Name {
 		case "app.extra":
@@ -108,10 +114,15 @@ func TestMeshWireVersionsCarryLoomsRequiredEntries(t *testing.T) {
 			if len(e.Versions) != 1 || e.Versions[0] != gossip.CodecVersion || !e.Required {
 				t.Errorf("caller's gossip.codec %v survived in place of loom's", e)
 			}
+		case swarm.WireVersionFrames:
+			frames++
+			if len(e.Versions) != 1 || e.Versions[0] != swarm.FramesVersion || !e.Required {
+				t.Errorf("caller's swarm.frames %v survived in place of swarm's", e)
+			}
 		}
 	}
-	if extra != 1 || codec != 1 {
-		t.Fatalf("merged offer %v: app.extra %d times, gossip.codec %d times; want once each", merged, extra, codec)
+	if extra != 1 || codec != 1 || frames != 1 {
+		t.Fatalf("merged offer %v: app.extra %d times, gossip.codec %d times, swarm.frames %d times; want once each", merged, extra, codec, frames)
 	}
 }
 
@@ -131,8 +142,8 @@ func wireTestRuntime(t *testing.T) *Runtime {
 
 // A byte-stream mesh session that SetupMeshSession builds offers loom's
 // entries even when the runtime's session options carry none, so a peer whose
-// streams.registry, gossip.codec or gossip.reconcile differs is refused by
-// both ends before either opens a stream: SetupMeshSession returns the
+// streams.registry, gossip.codec, gossip.reconcile or swarm.frames differs is
+// refused by both ends before either opens a stream: SetupMeshSession returns the
 // gossip profile refusal in place of a session, and the peer's own refusal
 // names the entry. A peer of this build is admitted with every entry chosen.
 func TestByteStreamMeshSessionsRefuseAPeerWhoseLoomEntryDiffers(t *testing.T) {
@@ -352,4 +363,47 @@ func TestNoiseMeshTransportRefusesAPeerWhoseLoomEntryDiffers(t *testing.T) {
 	waitMeshDB(t, 5*time.Second, "the runtime to register the admitted session", func() bool {
 		return holdsOpenMeshSession(rt, string(id))
 	})
+}
+
+// Two nodes whose builds speak different swarm.frames versions are refused in
+// the Noise handshake, whichever side dials, with aether.ErrWireVersionMismatch
+// naming swarm.frames, so neither opens the swarm stream to read frames it
+// cannot parse; a node offering no swarm.frames at all is refused the same way.
+func TestNodesWhoseSwarmFramesDifferAreRefusedAtTheHandshake(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a runtime")
+	}
+	rt, port := startWireTestRuntime(t)
+	rtTarget := aether.Target{NodeID: rt.identity.NodeID, Address: fmt.Sprintf("127.0.0.1:%d", port)}
+	dial := func(tr *noise.NoiseTransport, target aether.Target) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		c, err := tr.Dial(ctx, target)
+		if c != nil {
+			_ = c.Close()
+		}
+		return err
+	}
+	refusedNaming := func(err error) bool {
+		var me *aether.WireVersionMismatchError
+		return errors.Is(err, aether.ErrWireVersionMismatch) && errors.As(err, &me) && me.Name == swarm.WireVersionFrames
+	}
+	var noFrames aether.WireVersions
+	for _, e := range meshWireVersions(nil) {
+		if e.Name != swarm.WireVersionFrames {
+			noFrames = append(noFrames, e)
+		}
+	}
+	for what, offer := range map[string]aether.WireVersions{
+		"another swarm.frames version": withLoomEntryAt(t, swarm.WireVersionFrames, swarm.FramesVersion+1),
+		"no swarm.frames":              noFrames,
+	} {
+		tr, id, addr := peerTransport(t, offer)
+		if err := dial(tr, rtTarget); !refusedNaming(err) {
+			t.Errorf("%s, the peer dials the runtime: err = %v, want ErrWireVersionMismatch naming swarm.frames", what, err)
+		}
+		if err := dial(rt.unpartitionedTransport, aether.Target{NodeID: id, Address: addr}); !refusedNaming(err) {
+			t.Errorf("%s, the runtime dials the peer: err = %v, want ErrWireVersionMismatch naming swarm.frames", what, err)
+		}
+	}
 }

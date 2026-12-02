@@ -13,7 +13,7 @@ require (
 	github.com/bbmumford/ratelimit v0.2.0
 	github.com/bbmumford/reach v0.1.0
 	github.com/bbmumford/route v0.1.0
-	github.com/bbmumford/swarm v0.2.0
+	github.com/bbmumford/swarm v0.5.0
 	github.com/bbmumford/tursoraft v0.1.0
 	github.com/bbmumford/weft v0.2.0
 	github.com/bbmumford/whisper v0.0.20
