@@ -90,6 +90,11 @@ type SwarmDirectory struct {
 
 	checked  uint64 // records that reached the policy gate (0 when no policy)
 	rejected uint64 // gate failures: refused when enforcing, would-refuse when observing
+	// undecodable counts accepted records whose body the projection could
+	// not decode (a fleet.peer PeerRecord or a latency sample); they are
+	// journaled but leave no typed view. Kept apart from rejected, which is
+	// read against checked.
+	undecodable uint64
 }
 
 type livenessOverride struct {
@@ -232,6 +237,15 @@ func (d *SwarmDirectory) Rejected() uint64 {
 	return d.rejected
 }
 
+// Undecodable reports how many accepted records the projection could not
+// decode and so left out of the typed views (members, reach, handlers,
+// latency). The gate's Checked and Rejected never count them.
+func (d *SwarmDirectory) Undecodable() uint64 {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.undecodable
+}
+
 // Checked reports how many records reached the policy gate (0 with no policy).
 func (d *SwarmDirectory) Checked() uint64 {
 	d.mu.RLock()
@@ -272,6 +286,7 @@ func (d *SwarmDirectory) project(r ports.Record) {
 		}
 		var s ports.LatencySample
 		if err := json.Unmarshal(r.Body, &s); err != nil {
+			d.undecodable++
 			return
 		}
 		if d.latency[from] == nil {
@@ -288,6 +303,7 @@ func (d *SwarmDirectory) project(r ports.Record) {
 func (d *SwarmDirectory) projectPeerLocked(r ports.Record) {
 	var pr swarmpb.PeerRecord
 	if err := proto.Unmarshal(r.Body, &pr); err != nil {
+		d.undecodable++
 		return
 	}
 	// LastSeen derives from the record HLC's wall part (48-bit ms high).
