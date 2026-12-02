@@ -577,6 +577,9 @@ func Initialize(cfg Config) (*Runtime, error) {
 	// Apply config defaults BEFORE creating Runtime (cfg is copied by value)
 	if cfg.GossipInterval <= 0 {
 		cfg.GossipInterval = 10 * time.Second
+		if dbgConfig.Enabled() {
+			dbgConfig.Printf("gossip interval unset: default %s", cfg.GossipInterval)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

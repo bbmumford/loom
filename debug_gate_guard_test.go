@@ -26,6 +26,7 @@ var gatedDebugLoggers = map[string][]string{
 	"core/task/gateway":   {"dbg", "dbgGateway"},
 	"core/task/queue":     {"dbg", "dbgQueue"},
 	"core/task/transport": {"dbgTaskTransport"},
+	"node":                {"dbgConfig", "dbgHTTP"},
 }
 
 // A disabled argus Printf returns at once, but Go has already boxed its

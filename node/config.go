@@ -390,8 +390,22 @@ func (c *Config) AuthKeys() []string {
 	return keys
 }
 
-// Validate ensures the configuration is valid
+// Validate ensures the configuration is valid. A refusal, or the accepted
+// shape, is logged through mesh.node.config.
 func (c *Config) Validate() error {
+	err := c.validateFields()
+	if dbgConfig.Enabled() {
+		if err != nil {
+			dbgConfig.Printf("config refused: %v", err)
+		} else {
+			dbgConfig.Printf("config accepted: service %q, %d partitions, %d network keys, LAD storage %q",
+				c.ServiceName, len(c.Partitions), len(c.NetworkKeys), c.LAD.Storage)
+		}
+	}
+	return err
+}
+
+func (c *Config) validateFields() error {
 	if c.ServiceName == "" {
 		return fmt.Errorf("service name is required")
 	}
