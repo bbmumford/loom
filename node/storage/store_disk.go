@@ -105,6 +105,13 @@ func NewDiskStore(root string, opts ...DiskStoreOption) (*DiskStore, error) {
 
 // Put writes the provided chunk if it is not already present on disk.
 func (ds *DiskStore) Put(hash Hash, data []byte) error {
+	err := ds.put(hash, data)
+	noteDisk("put", hash, len(data), err)
+	return err
+}
+
+// put is Put without its debug line.
+func (ds *DiskStore) put(hash Hash, data []byte) error {
 	if err := ds.ensureRoot(); err != nil {
 		return err
 	}
@@ -172,6 +179,13 @@ func (ds *DiskStore) Put(hash Hash, data []byte) error {
 
 // Get retrieves the chunk data for the supplied hash.
 func (ds *DiskStore) Get(hash Hash) ([]byte, error) {
+	data, err := ds.get(hash)
+	noteDisk("get", hash, len(data), err)
+	return data, err
+}
+
+// get is Get without its debug line.
+func (ds *DiskStore) get(hash Hash) ([]byte, error) {
 	if err := ds.ensureRoot(); err != nil {
 		return nil, err
 	}
@@ -199,6 +213,13 @@ func (ds *DiskStore) Has(hash Hash) bool {
 
 // Evict removes a chunk from disk.
 func (ds *DiskStore) Evict(hash Hash) error {
+	err := ds.evict(hash)
+	noteDisk("evict", hash, 0, err)
+	return err
+}
+
+// evict is Evict without its debug line.
+func (ds *DiskStore) evict(hash Hash) error {
 	if err := ds.ensureRoot(); err != nil {
 		return err
 	}
@@ -247,4 +268,17 @@ func (ds *DiskStore) pathFor(hash Hash) string {
 	}
 	parts = append(parts, hex)
 	return filepath.Join(parts...)
+}
+
+// noteDisk logs one disk-store operation through mesh.node.storage.disk. Its
+// parameters are typed, so a read or a write passes nothing that allocates
+// while the namespace is off.
+func noteDisk(op string, hash Hash, n int, err error) {
+	if dbgDisk.Enabled() {
+		if err != nil {
+			dbgDisk.Printf("%s chunk %s failed: %v", op, hash.Hex(), err)
+		} else {
+			dbgDisk.Printf("%s chunk %s: %d bytes", op, hash.Hex(), n)
+		}
+	}
 }

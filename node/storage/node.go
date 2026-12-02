@@ -72,6 +72,19 @@ func NewNode(store StoreBackend, chain ChainBackend, opts ...NodeOption) (*Node,
 
 // Publish chunks the reader, stores the data, builds a manifest, signs it (if configured) and publishes it to the chain backend.
 func (n *Node) Publish(ctx context.Context, r io.Reader, opts PublishOptions) (*PublishResult, error) {
+	res, err := n.publish(ctx, r, opts)
+	if dbgStorage.Enabled() {
+		if err != nil {
+			dbgStorage.Printf("publish failed: %v", err)
+		} else {
+			dbgStorage.Printf("published manifest %s: %d chunks", res.ManifestID.Hex(), len(res.Manifest.Chunks))
+		}
+	}
+	return res, err
+}
+
+// publish is Publish without its debug line.
+func (n *Node) publish(ctx context.Context, r io.Reader, opts PublishOptions) (*PublishResult, error) {
 	if r == nil {
 		return nil, errors.New("storage: reader is nil")
 	}

@@ -54,6 +54,19 @@ func (l *Leech) FetchByName(ctx context.Context, name string, w io.Writer) (*Man
 
 // FetchByID loads a manifest from the chain and then streams content to w.
 func (l *Leech) FetchByID(ctx context.Context, id ManifestID, w io.Writer) (*Manifest, error) {
+	manifest, err := l.fetchByID(ctx, id, w)
+	if dbgStorage.Enabled() {
+		if err != nil {
+			dbgStorage.Printf("fetch of manifest %s failed: %v", id.Hex(), err)
+		} else {
+			dbgStorage.Printf("fetched manifest %s: %d chunks", id.Hex(), len(manifest.Chunks))
+		}
+	}
+	return manifest, err
+}
+
+// fetchByID is FetchByID without its debug line.
+func (l *Leech) fetchByID(ctx context.Context, id ManifestID, w io.Writer) (*Manifest, error) {
 	manifest, err := l.chain.LoadManifest(ctx, id)
 	if err != nil {
 		return nil, err
@@ -123,12 +136,21 @@ func (l *Leech) obtainChunk(ctx context.Context, chunk ChunkRef) ([]byte, error)
 	for _, fetcher := range l.fetchers {
 		data, err := fetcher.Fetch(ctx, chunk.Hash)
 		if err != nil {
+			if dbgBackend.Enabled() {
+				dbgBackend.Printf("chunk %s from %T failed: %v", chunk.Hash.Hex(), fetcher, err)
+			}
 			lastErr = err
 			continue
 		}
 		if err := verifyChunk(chunk, data); err != nil {
+			if dbgBackend.Enabled() {
+				dbgBackend.Printf("chunk %s from %T refused: %v", chunk.Hash.Hex(), fetcher, err)
+			}
 			lastErr = err
 			continue
+		}
+		if dbgBackend.Enabled() {
+			dbgBackend.Printf("chunk %s from %T: %d bytes", chunk.Hash.Hex(), fetcher, len(data))
 		}
 		if err := l.store.Put(chunk.Hash, data); err != nil {
 			return nil, fmt.Errorf("storage: store chunk %d: %w", chunk.Index, err)
