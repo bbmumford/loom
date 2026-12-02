@@ -54,13 +54,21 @@ func NewRegistry() *Registry {
 // Register inserts a handler for one or more task types.
 func (r *Registry) Register(reg HandlerRegistration) error {
 	if reg.TaskType == "" {
+		dbgTaskDomain.Println("handler registration refused: no task type")
 		return errors.New("task: registration requires task type")
 	}
 	if reg.Handler == nil {
+		if dbgTaskDomain.Enabled() {
+			dbgTaskDomain.Printf("handler registration for task type %q refused: no handler", reg.TaskType)
+		}
 		return errors.New("task: registration handler is nil")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if dbgTaskDomain.Enabled() {
+		_, replaced := r.handlers[reg.TaskType]
+		dbgTaskDomain.Printf("handler registered for task type %q (replaced: %t)", reg.TaskType, replaced)
+	}
 	r.handlers[reg.TaskType] = reg.Handler
 	return nil
 }
@@ -70,6 +78,9 @@ func (r *Registry) Handler(taskType string) (DomainHandler, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	h, ok := r.handlers[taskType]
+	if !ok && dbgTaskDomain.Enabled() {
+		dbgTaskDomain.Printf("no handler for task type %q", taskType)
+	}
 	return h, ok
 }
 

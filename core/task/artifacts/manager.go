@@ -36,14 +36,27 @@ func (m *Manager) UploadArtifact(ctx context.Context, r io.Reader, purpose Artif
 
 	res, err := m.node.Publish(ctx, r, opts)
 	if err != nil {
+		if dbgArtifacts.Enabled() {
+			dbgArtifacts.Printf("upload for %s failed: %v", purpose, err)
+		}
 		return ManifestRef{}, err
 	}
-
-	return NewManifestRef(res.ManifestID), nil
+	ref := NewManifestRef(res.ManifestID)
+	if dbgArtifacts.Enabled() {
+		dbgArtifacts.Printf("uploaded artifact for %s: manifest %s", purpose, ref.Hex())
+	}
+	return ref, nil
 }
 
 // DownloadArtifact retrieves an artifact by manifest ID and writes it to w.
 func (m *Manager) DownloadArtifact(ctx context.Context, ref ManifestRef, w io.Writer) error {
 	_, err := m.leech.FetchByID(ctx, ref.ID, w)
+	if dbgArtifacts.Enabled() {
+		if err != nil {
+			dbgArtifacts.Printf("download of manifest %s failed: %v", ref.Hex(), err)
+		} else {
+			dbgArtifacts.Printf("downloaded manifest %s", ref.Hex())
+		}
+	}
 	return err
 }

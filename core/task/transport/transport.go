@@ -148,8 +148,12 @@ func forwardOffers(ctx context.Context, gw *gateway.Gateway, transport GatewayTr
 			if !ok {
 				return
 			}
-			if err := transport.PublishOffer(ctx, offer); err != nil {
+			err := transport.PublishOffer(ctx, offer)
+			if err != nil {
 				report(fmt.Errorf("task: publish offer: %w", err))
+			}
+			if dbgTaskTransport.Enabled() {
+				dbgTaskTransport.Printf("offer for task %s published (error: %v)", offerTask(offer), err)
 			}
 		}
 	}
@@ -164,8 +168,12 @@ func forwardAssignments(ctx context.Context, gw *gateway.Gateway, transport Gate
 			if !ok {
 				return
 			}
-			if err := transport.PublishAssignment(ctx, assignment); err != nil {
+			err := transport.PublishAssignment(ctx, assignment)
+			if err != nil {
 				report(fmt.Errorf("task: publish assignment: %w", err))
+			}
+			if dbgTaskTransport.Enabled() {
+				dbgTaskTransport.Printf("assignment of task %s to %s published (error: %v)", assignment.TaskID, assignment.Primary, err)
 			}
 		}
 	}
@@ -187,6 +195,9 @@ func forwardInboundBids(ctx context.Context, gw *gateway.Gateway, transport Gate
 			}
 			select {
 			case sink <- bid:
+				if dbgTaskTransport.Enabled() {
+					dbgTaskTransport.Printf("bid from %s for task %s handed to the gateway", bid.NodeID, bid.TaskID)
+				}
 			case <-ctx.Done():
 				return
 			}
@@ -210,6 +221,9 @@ func forwardInboundResults(ctx context.Context, gw *gateway.Gateway, transport G
 			}
 			select {
 			case sink <- res:
+				if dbgTaskTransport.Enabled() {
+					dbgTaskTransport.Printf("result of task %s from %s (%s) handed to the gateway", res.Result.TaskID, res.Result.NodeID, res.Result.Status)
+				}
 			case <-ctx.Done():
 				return
 			}
@@ -233,9 +247,20 @@ func forwardInboundProgress(ctx context.Context, gw *gateway.Gateway, transport 
 			}
 			select {
 			case sink <- p:
+				if dbgTaskTransport.Enabled() {
+					dbgTaskTransport.Printf("progress of task %s from %s handed to the gateway", p.TaskID, p.NodeID)
+				}
 			case <-ctx.Done():
 				return
 			}
 		}
 	}
+}
+
+// offerTask is the ID of the task offer carries, or "" for an offer with none.
+func offerTask(offer task.TaskOffer) string {
+	if offer.Task == nil {
+		return ""
+	}
+	return offer.Task.ID
 }

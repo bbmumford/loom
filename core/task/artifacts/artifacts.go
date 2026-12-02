@@ -67,6 +67,9 @@ func (m *ManifestRef) UnmarshalJSON(data []byte) error {
 	}
 	h, err := storage.HashFromHex(s)
 	if err != nil {
+		if dbgTaskArtifacts.Enabled() {
+			dbgTaskArtifacts.Printf("manifest reference %q refused: %v", s, err)
+		}
 		return fmt.Errorf("task: decode manifest ref: %w", err)
 	}
 	m.ID = storage.ManifestID(h)

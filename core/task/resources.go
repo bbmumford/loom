@@ -76,8 +76,12 @@ func ComputeCapacityScore(snapshot ResourceSnapshot, weights ResourceWeights) fl
 	score -= weights.Net * netCongestion
 	score -= weights.Queue * queueNorm
 	score -= weights.Latency * latencyNorm
-
-	return clamp(score, 0, maxRawCapacityScore)
+	score = clamp(score, 0, maxRawCapacityScore)
+	if dbgTaskResources.Enabled() {
+		dbgTaskResources.Printf("capacity score %.3f: cpu free %.2f, ram pressure %.2f, disk free %.2f, net congestion %.2f, queue %.2f, latency %.2f",
+			score, cpuFree, ramPressure, diskFree, netCongestion, queueNorm, latencyNorm)
+	}
+	return score
 }
 
 // NormalizeCapacityScore scales the raw capacity score into a bounded range (e.g. 0..10).

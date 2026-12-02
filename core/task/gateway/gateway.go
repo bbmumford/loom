@@ -402,6 +402,9 @@ func (g *Gateway) rehydrateLocked(ctx context.Context) error {
 func (g *Gateway) requeueLocked(t *task.Task) {
 	t.EnqueuedAt = g.clock.Now()
 	t.Status = task.TaskStatusQueued
+	if dbgGateway.Enabled() {
+		dbgGateway.Printf("task %s requeued (attempt %d)", t.ID, t.Attempt)
+	}
 	if _, accepted := g.queue.Enqueue(t); !accepted {
 		g.finishLocked(t, g.currentLeaseLocked(t), taskstore.OutcomeCancelled, taskstore.CauseQueueFull, nil)
 	}
@@ -424,6 +427,9 @@ func (g *Gateway) finishLocked(t *task.Task, lease *task.LeaseIdentity, outcome 
 	_ = g.store.Finish(g.storeCtx, taskstore.Terminal{
 		TaskID: t.ID, Lease: lease, Outcome: outcome, Cause: cause, Receipt: receipt, At: g.clock.Now(),
 	})
+	if dbgGateway.Enabled() {
+		dbgGateway.Printf("task %s finished: %v (%s)", t.ID, outcome, cause)
+	}
 	switch outcome {
 	case taskstore.OutcomeCompleted:
 		t.Status = task.TaskStatusCompleted
@@ -474,7 +480,7 @@ func (g *Gateway) Stop() {
 // established principal will reject the task before auth, middleware, or the
 // handler runs. Authenticated producers should use EnqueueAuthorized.
 func (g *Gateway) Enqueue(t *task.Task) error {
-	return g.enqueue(t, nil, false)
+	return g.noteAdmission(t, g.enqueue(t, nil, false))
 }
 
 // EnqueueAuthorized admits a task only when the injected product reader can
@@ -483,6 +489,27 @@ func (g *Gateway) Enqueue(t *task.Task) error {
 // execution-time re-authorization; it is never indexed by Task.ID and no
 // mutable Task field participates in partition-key construction.
 func (g *Gateway) EnqueueAuthorized(ctx context.Context, t *task.Task) error {
+	return g.noteAdmission(t, g.enqueueAuthorized(ctx, t))
+}
+
+// noteAdmission reports an enqueue's outcome through mesh.task.gateway and
+// returns err unchanged.
+func (g *Gateway) noteAdmission(t *task.Task, err error) error {
+	if dbgGateway.Enabled() {
+		id := ""
+		if t != nil {
+			id = t.ID
+		}
+		if err != nil {
+			dbgGateway.Printf("task %q refused: %v", id, err)
+		} else {
+			dbgGateway.Printf("task %q admitted", id)
+		}
+	}
+	return err
+}
+
+func (g *Gateway) enqueueAuthorized(ctx context.Context, t *task.Task) error {
 	if t == nil {
 		return errors.New("task: enqueue nil task")
 	}
@@ -786,7 +813,13 @@ func (g *Gateway) produceOffers() {
 		}
 		select {
 		case g.offers <- offer:
+			if dbg.Enabled() {
+				dbg.Printf("offer for task %s issued (expires %s)", t.ID, offer.ExpiresAt.Format(time.RFC3339))
+			}
 		default:
+			if dbg.Enabled() {
+				dbg.Printf("offer for task %s held back: the offer channel is full", t.ID)
+			}
 			// If downstream is slow, requeue once and break to avoid busy loop.
 			if _, accepted := g.queue.Enqueue(t); !accepted {
 				t.Status = task.TaskStatusFailed
@@ -803,6 +836,9 @@ func (g *Gateway) produceOffers() {
 		if now.After(state.deadline) {
 			// No award: the offer lapses and the task waits for its next
 			// offer, bounded by MaxWait and the store's KeepWaiting.
+			if dbgGateway.Enabled() {
+				dbgGateway.Printf("offer for task %s expired without an award", id)
+			}
 			delete(g.open, id)
 			g.requeueLocked(state.task)
 			continue
@@ -901,13 +937,22 @@ func (g *Gateway) handleBid(bid task.Bid) {
 	}()
 	state, ok := g.open[bid.TaskID]
 	if !ok || bid.NodeID == "" {
+		if dbg.Enabled() {
+			dbg.Printf("bid from %q for task %s dropped: no open offer, or no node", bid.NodeID, bid.TaskID)
+		}
 		return
 	}
 	if bid.OfferToken != "" && bid.OfferToken != state.offer.OfferToken {
+		if dbg.Enabled() {
+			dbg.Printf("bid from %s for task %s dropped: it names another offer", bid.NodeID, bid.TaskID)
+		}
 		return
 	}
 	now := g.clock.Now()
 	if now.After(state.deadline) {
+		if dbg.Enabled() {
+			dbg.Printf("bid from %s for task %s dropped: the offer expired", bid.NodeID, bid.TaskID)
+		}
 		return
 	}
 	if bid.ReceivedAt.IsZero() {
@@ -923,6 +968,9 @@ func (g *Gateway) handleBid(bid task.Bid) {
 	}
 	if !replaced {
 		state.bids = append(state.bids, bid)
+	}
+	if dbg.Enabled() {
+		dbg.Printf("bid from %s for task %s recorded (replaced its earlier bid: %t)", bid.NodeID, bid.TaskID, replaced)
 	}
 	state.undecided = true
 	if !now.Before(state.windowEnd) {
@@ -944,6 +992,9 @@ func (g *Gateway) issueAssignmentLocked(state *offerState, bid *task.Bid) {
 		TakeoverUntil: expires.Add(g.config.TakeoverWindow), Supersedes: admission.supersedes,
 	}, g.signer)
 	if err != nil {
+		if dbgGateway.Enabled() {
+			dbgGateway.Printf("award of task %s to %s not stored: %v", t.ID, bid.NodeID, err)
+		}
 		// The award committed nothing. A store that answers the task ended,
 		// unknown, or a takeover stale ends the gateway's admission; any other
 		// failure (a signing failure among them) offers the task again.
@@ -964,6 +1015,10 @@ func (g *Gateway) issueAssignmentLocked(state *offerState, bid *task.Bid) {
 		deadline:   lease.Terms.ExpiresAt,
 		attempt:    t.Attempt,
 		lease:      lease,
+	}
+	if dbgGateway.Enabled() {
+		dbgGateway.Printf("task %s assigned to %s (attempt %d, lease until %s)",
+			t.ID, bid.NodeID, t.Attempt, lease.Terms.ExpiresAt.Format(time.RFC3339))
 	}
 	g.lastWin[bid.NodeID] = now
 	// Prune lastWin entries older than the recent-win window so the map

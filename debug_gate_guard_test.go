@@ -20,6 +20,12 @@ import (
 // stored chunk) and must cost nothing while their namespace is off.
 var gatedDebugLoggers = map[string][]string{
 	"core/internal/bloom": {"dbgBloom"},
+	"core/task":           {"dbgTaskDomain", "dbgTaskResources", "dbgTaskTypes"},
+	"core/task/artifacts": {"dbgArtifacts", "dbgTaskArtifacts"},
+	"core/task/bidding":   {"dbg", "dbgBidding"},
+	"core/task/gateway":   {"dbg", "dbgGateway"},
+	"core/task/queue":     {"dbg", "dbgQueue"},
+	"core/task/transport": {"dbgTaskTransport"},
 }
 
 // A disabled argus Printf returns at once, but Go has already boxed its

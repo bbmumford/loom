@@ -86,6 +86,9 @@ func (t *Task) CloneForRetry() *Task {
 		return nil
 	}
 	clone.Attempt = t.Attempt + 1
+	if dbgTaskTypes.Enabled() {
+		dbgTaskTypes.Printf("task %s: retry clone for attempt %d", t.ID, clone.Attempt)
+	}
 	clone.Status = TaskStatusQueued
 	clone.EnqueuedAt = time.Time{}
 	clone.OfferedAt = time.Time{}

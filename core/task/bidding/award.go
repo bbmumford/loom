@@ -65,6 +65,9 @@ var errNoBids = errors.New("bidding: no bids to award")
 func (r ScoreRule) Award(offer task.TaskOffer, bids []task.Bid, at AwardContext) (AwardDecision, error) {
 	decision := AwardDecision{Rule: ScoreRuleName, Candidates: append([]task.Bid(nil), bids...)}
 	if len(bids) == 0 {
+		if dbgBidding.Enabled() {
+			dbgBidding.Printf("task %s: no bids to award", offerTaskID(offer))
+		}
 		return decision, errNoBids
 	}
 	type scored struct {
@@ -75,12 +78,18 @@ func (r ScoreRule) Award(offer task.TaskOffer, bids []task.Bid, at AwardContext)
 	for _, b := range bids {
 		recent := at.RecentWinner != nil && at.RecentWinner(b.NodeID)
 		s := r.Policy.Evaluate(b, at.Now, recent)
+		if dbg.Enabled() {
+			dbg.Printf("task %s: bid from %s scored %.3f (minimum %.3f, recent winner: %t)", b.TaskID, b.NodeID, s, r.Policy.MinScore, recent)
+		}
 		if s >= r.Policy.MinScore {
 			eligible = append(eligible, scored{bid: b, score: s})
 		}
 	}
 	if len(eligible) == 0 {
 		decision.Reason = "no bid scores at least the policy's minimum"
+		if dbgBidding.Enabled() {
+			dbgBidding.Printf("task %s: none of %d bids scores the minimum %.3f", offerTaskID(offer), len(bids), r.Policy.MinScore)
+		}
 		return decision, nil
 	}
 	sort.SliceStable(eligible, func(i, j int) bool {
@@ -96,5 +105,17 @@ func (r ScoreRule) Award(offer task.TaskOffer, bids []task.Bid, at AwardContext)
 	winner := eligible[0].bid
 	decision.Winner = &winner
 	decision.Ambiguous = len(eligible) > 1 && eligible[1].score == eligible[0].score
+	if dbgBidding.Enabled() {
+		dbgBidding.Printf("task %s: awarded to %s with score %.3f over %d eligible bids (tied: %t)",
+			offerTaskID(offer), winner.NodeID, eligible[0].score, len(eligible), decision.Ambiguous)
+	}
 	return decision, nil
+}
+
+// offerTaskID is the ID of the task offer carries, or "" for an offer with none.
+func offerTaskID(offer task.TaskOffer) string {
+	if offer.Task == nil {
+		return ""
+	}
+	return offer.Task.ID
 }

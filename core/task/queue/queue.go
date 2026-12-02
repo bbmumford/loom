@@ -143,10 +143,16 @@ func (q *TaskQueue) Enqueue(task *task.Task) (score float64, accepted bool) {
 	}
 	if q.pq.Len() >= max {
 		q.dropped++
+		if dbgQueue.Enabled() {
+			dbgQueue.Printf("task %s refused: queue full at %d (%d refused so far)", task.ID, max, q.dropped)
+		}
 		return score, false
 	}
 	item := &queueItem{task: task, score: score, enqueued: time.Now()}
 	heap.Push(&q.pq, item)
+	if dbg.Enabled() {
+		dbg.Printf("task %s queued with score %.3f (depth %d)", task.ID, score, q.pq.Len())
+	}
 	return score, true
 }
 
@@ -155,6 +161,9 @@ func (q *TaskQueue) Enqueue(task *task.Task) (score float64, accepted bool) {
 func (q *TaskQueue) SetMaxDepth(maxDepth int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if dbgQueue.Enabled() {
+		dbgQueue.Printf("max depth %d -> %d", q.maxDepth, maxDepth)
+	}
 	q.maxDepth = maxDepth
 }
 
@@ -173,6 +182,9 @@ func (q *TaskQueue) Pop() *task.Task {
 		return nil
 	}
 	item := heap.Pop(&q.pq).(*queueItem)
+	if dbg.Enabled() {
+		dbg.Printf("task %s popped after %s (depth %d)", item.task.ID, time.Since(item.enqueued).Round(time.Millisecond), q.pq.Len())
+	}
 	return item.task
 }
 
