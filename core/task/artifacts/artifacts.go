@@ -95,14 +95,3 @@ func (a Artifact) Copy() Artifact {
 	}
 	return dup
 }
-
-func cloneArtifacts(src []Artifact) []Artifact {
-	if len(src) == 0 {
-		return nil
-	}
-	dup := make([]Artifact, len(src))
-	for i, art := range src {
-		dup[i] = art.Copy()
-	}
-	return dup
-}

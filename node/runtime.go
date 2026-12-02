@@ -443,7 +443,6 @@ type Runtime struct {
 	sessionHealthMonitor *SessionHealthMonitor
 	circuitBreaker       *CircuitBreaker
 	auditLogger          *audit.AuditLogger
-	tlsConfig            *TLSConfig
 	healthEvaluator      HealthEvaluator     // unified mesh+HTTP health evaluator
 	ladSnapshot          *LADSnapshotCache   // refreshing snapshot of LAD directory state — readers never block on directory I/O
 	selfHealth           *SelfHealthMonitor  // observability self-health monitor (watches for staleness)
@@ -479,7 +478,6 @@ type Runtime struct {
 	// Anchor service
 	anchorGenerator *anchor.Generator
 	// anchorLeader removed — all anchor-capable nodes generate snapshots independently
-	anchorCancel   context.CancelFunc
 	latestSnapshot *anchor.Snapshot
 	snapshotMu     sync.RWMutex
 
@@ -556,12 +554,6 @@ type Runtime struct {
 	// bootstrap connections accepted when running as a bootstrap host
 	bootstrapConns   map[string]net.Conn
 	bootstrapConnsMu sync.Mutex
-
-	// Active outbound sessions by nodeID — for RPC dispatch reuse.
-	// Populated by bootstrap gossip connections so RPC can reuse them
-	// instead of dialing new connections (which may fail cross-origin).
-	activeConns   map[string]net.Conn
-	activeConnsMu sync.RWMutex
 
 	// WebSocket gossip connections accepted via /mesh/ws
 	wsConns   map[string]net.Conn
@@ -1113,9 +1105,6 @@ func Initialize(cfg Config) (*Runtime, error) {
 					}
 				})
 			}
-
-			// Create directory adapter that wraps our cache to match VL1 interface
-			// directoryAdapter := &directoryAdapter{cache: rt.cache}
 
 			// Create VL1 manager with custom timing from config
 			/*
@@ -2581,23 +2570,6 @@ func (rt *Runtime) recordLedgerAppendError() {
 	rt.vl1Metrics.Unlock()
 }
 
-// directoryAdapter bridges DirectoryCache to VL1 Directory interface
-// DirectoryCache.Reach takes the partition as a string; the VL1 Directory port takes aether.ScopeID
-type directoryAdapter struct {
-	cache *ladcache.DirectoryCache
-}
-
-func (d *directoryAdapter) Reach(ctx context.Context, partition aether.ScopeID, filter lad.ReachQuery) ([]lad.ReachRecord, error) {
-	// Convert aether.ScopeID (which is just a string type) to string
-	// Convert lad.ReachQuery to cache.ReachQuery (cache query is simpler, lacks MinScore)
-	cacheQuery := ladcache.ReachQuery{
-		NodeID: filter.NodeID,
-		Role:   filter.Role,
-		Limit:  filter.Limit,
-	}
-	return d.cache.Reach(ctx, string(partition), cacheQuery)
-}
-
 // bootstrapFromAnchor attempts to fetch and verify a directory snapshot from configured Anchor Nodes.
 // Returns true if a snapshot was successfully applied with >0 records (meaning we have peers).
 func (rt *Runtime) bootstrapFromAnchor(ctx context.Context, cfg Config) (bool, error) {
@@ -3012,22 +2984,6 @@ func (rt *Runtime) startVL1Listener(ctx context.Context) error {
 	return nil
 }
 
-// prefixedConn wraps a net.Conn and prepends previously-read bytes to the read stream.
-// Used when we peek the first byte for mux detection and need to put it back.
-type prefixedConn struct {
-	net.Conn
-	prefix []byte
-}
-
-func (c *prefixedConn) Read(p []byte) (int, error) {
-	if len(c.prefix) > 0 {
-		n := copy(p, c.prefix)
-		c.prefix = c.prefix[n:]
-		return n, nil
-	}
-	return c.Conn.Read(p)
-}
-
 // acceptIncomingSessionsWithMux accepts incoming VL1 sessions and sets up Aether.
 // All sessions go through AcceptIncomingMeshSession for full Aether lifecycle.
 // The "WithMux" name is retained for backward compatibility with call sites.
@@ -3094,19 +3050,6 @@ func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener a
 					}
 				}
 			}(session, sessionCtx)
-		}
-	}
-}
-
-// serveRawRPC serves a session as raw binary TLV RPC (no mux).
-func (rt *Runtime) serveRawRPC(ctx context.Context, sess aether.Connection) {
-	defer closeDiscarded(sess)
-	if rt.rpcServer == nil {
-		return
-	}
-	if err := rt.rpcServer.ServeSession(ctx, sess); err != nil {
-		if err != context.Canceled && err != io.EOF {
-			log.Printf("[RPC] Session error from %s: %v", sess.RemoteNodeID().Short(), err)
 		}
 	}
 }

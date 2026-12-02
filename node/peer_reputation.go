@@ -163,9 +163,7 @@ func (rt *ReputationTracker) ComputeAll() {
 		gradeSum      float64       // sum of normalized grades (weighted by duration or per-event)
 		gradeCount    int           // number of grade observations
 		drops         int           // number of disconnect events
-		rttSum        time.Duration // placeholder — we use RTT from peerConn, not events
-		rttCount      int
-		lastConnected bool // was the peer connected at the end of the window?
+		lastConnected bool          // was the peer connected at the end of the window?
 	}
 
 	accum := make(map[string]*peerAccum)

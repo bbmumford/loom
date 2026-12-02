@@ -221,14 +221,6 @@ func (d *SwarmDirectory) refuse(stage string, topic ports.Topic, id ports.NodeID
 	return nil
 }
 
-// bumpRejected advances the gate-failure counter without a policy check — used
-// by projection paths that reject a record for a non-policy reason.
-func (d *SwarmDirectory) bumpRejected() {
-	d.mu.Lock()
-	d.rejected++
-	d.mu.Unlock()
-}
-
 // Rejected reports gate failures: records refused (enforce) or would-refuse
 // (observe). Read against Checked to judge whether an enforcing cut is safe.
 func (d *SwarmDirectory) Rejected() uint64 {

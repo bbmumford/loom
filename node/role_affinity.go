@@ -6,7 +6,6 @@
 package node
 
 import (
-	"sync"
 	"sync/atomic"
 )
 
@@ -211,14 +210,4 @@ func (t *roleAffinityTelemetry) snapshot() (ticks, carryAny, sameRegion, dispatc
 		t.sameRegionHits.Load(),
 		t.dispatchHits.Load(),
 		t.totalBonus.Load()
-}
-
-// roleAffinityFieldsForCM bundles the cache + telemetry into a single
-// struct so peer_connections.go's ConnectionManager declaration only
-// gains one field rather than five. Kept here so the affinity feature
-// is self-contained.
-type roleAffinityFields struct {
-	cacheMu   sync.RWMutex
-	cache     map[string]struct{}
-	telemetry roleAffinityTelemetry
 }

@@ -168,11 +168,9 @@ func (s PeerState) String() string {
 type transportConn struct {
 	protocol      Protocol
 	grade         Grade
-	conn          net.Conn
 	isMuxed       bool               // Aether sessions are always muxed
 	cancelFunc    context.CancelFunc // cancels connection goroutine for this transport
 	connectedAt   time.Time
-	successCount  int    // consecutive gossip successes on this transport
 	isDormant     bool   // lower-priority transport: all streams alive, routing flag only
 	draining      bool   // Set by closeDrainedConnection so cleanup skips chronic/path-failure accounting (voluntary scale-down, not a failure)
 	bootstrapHost string // TLS only: host for re-dial if conn dies
@@ -4129,12 +4127,6 @@ func (m *ConnectionManager) isCrossOrigin(addrs []lad.ReachAddress) bool {
 	// No usable private entry → conservative cross-origin.
 	return true
 }
-
-// stuckCooldownCap caps the per-peer per-protocol stuck-escalation
-// ladder. With a 4× multiplier, four stuck events take noise-udp from
-// 30 s → 2 min → 8 min → 32 min → 32 min (capped). After any
-// successful gossip run the count resets and we drop back to the base.
-const stuckCooldownCap = 32 * time.Minute
 
 // stuckRecoverySuccesses is the number of successful gossip exchanges
 // on a given protocol after which we consider the path "recovered" and

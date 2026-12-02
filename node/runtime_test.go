@@ -297,12 +297,6 @@ func (m *mockSession) NetConn() net.Conn         { return nil }
 func (m *mockSession) Protocol() aether.Protocol { return aether.ProtoNoise }
 func (m *mockSession) OnClose(_ func())          {}
 
-type testHandler struct{}
-
-func (h *testHandler) Handle(ctx context.Context, method string, req json.RawMessage) (json.RawMessage, error) {
-	return json.RawMessage(`{"result":"ok"}`), nil
-}
-
 // Clean up test data directories
 func TestMain(m *testing.M) {
 	code := m.Run()

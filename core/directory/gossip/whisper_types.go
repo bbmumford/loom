@@ -76,6 +76,4 @@ const PEXMaxKnownPeers = whisper.PEXMaxKnownPeers
 const PEXMaxRateLimitEntries = whisper.PEXMaxRateLimitEntries
 
 // Wire format constants — re-exported from Whisper.
-const digestMagic = whisper.DigestMagic
-const rumorMagic = whisper.RumorMagic
 const FlagDigestMatch = whisper.FlagDigestMatch
