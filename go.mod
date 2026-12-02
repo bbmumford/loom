@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/ORBTR/aether v0.0.118
-	github.com/bbmumford/argus v0.1.0
+	github.com/bbmumford/argus v0.2.0
 	github.com/bbmumford/cfgload v0.2.0
 	github.com/bbmumford/diststore v0.1.1
 	github.com/bbmumford/filekind v0.2.0

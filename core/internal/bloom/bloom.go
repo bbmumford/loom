@@ -30,9 +30,13 @@ func NewBloomFilter(expectedElements uint64, falsePositiveRate float64) *BloomFi
 	// makes math.Log misbehave. DefaultBloomConfig is safe, but a caller-supplied
 	// BloomConfig{ExpectedElements:0} would crash on the first ledger Append.
 	if expectedElements == 0 {
+		dbgBloom.Println("new filter: 0 expected elements, sized for 1")
 		expectedElements = 1
 	}
 	if falsePositiveRate <= 0 || falsePositiveRate >= 1 {
+		if dbgBloom.Enabled() {
+			dbgBloom.Printf("new filter: false-positive rate %g is outside (0, 1), using 0.01", falsePositiveRate)
+		}
 		falsePositiveRate = 0.01
 	}
 	// Calculate optimal number of bits
@@ -52,6 +56,10 @@ func NewBloomFilter(expectedElements uint64, falsePositiveRate float64) *BloomFi
 	}
 
 	numBytes := (numBits + 7) / 8
+	if dbgBloom.Enabled() {
+		dbgBloom.Printf("new filter: %d bits, %d hashes for %d elements at false-positive rate %g",
+			numBits, numHash, expectedElements, falsePositiveRate)
+	}
 
 	return &BloomFilter{
 		bits:    make([]byte, numBytes),
@@ -97,6 +105,9 @@ func (bf *BloomFilter) Clear() {
 	for i := range bf.bits {
 		bf.bits[i] = 0
 	}
+	if dbgBloom.Enabled() {
+		dbgBloom.Printf("filter cleared: %d bits", bf.numBits)
+	}
 }
 
 // Serialize returns the filter state as bytes for storage
@@ -116,6 +127,9 @@ func (bf *BloomFilter) Serialize() []byte {
 // Deserialize loads filter state from bytes
 func DeserializeBloomFilter(data []byte) (*BloomFilter, error) {
 	if len(data) < 12 {
+		if dbgBloom.Enabled() {
+			dbgBloom.Printf("refused serialized filter: %d bytes, shorter than its 12-byte header", len(data))
+		}
 		return nil, fmt.Errorf("bloom: invalid serialized data, too short")
 	}
 
@@ -130,10 +144,16 @@ func DeserializeBloomFilter(data []byte) (*BloomFilter, error) {
 	// next updateBloomFilter→Add; the len(data) < 12 check above catches
 	// neither.
 	if numBits == 0 || numBits > uint64(len(bits))*8 {
+		if dbgBloom.Enabled() {
+			dbgBloom.Printf("refused serialized filter: %d bits do not fit its %d-byte bit slice", numBits, len(bits))
+		}
 		return nil, fmt.Errorf("bloom: invalid numBits=%d for %d-byte bit slice", numBits, len(bits))
 	}
 	if numHash == 0 {
 		numHash = 1
+	}
+	if dbgBloom.Enabled() {
+		dbgBloom.Printf("decoded filter: %d bits, %d hashes", numBits, numHash)
 	}
 
 	return &BloomFilter{
@@ -225,6 +245,9 @@ func (bfm *BloomFilterManager) GetOrCreate(scope string) *BloomFilter {
 
 	filter := NewBloomFilter(bfm.config.ExpectedElements, bfm.config.FalsePositiveRate)
 	bfm.filters[scope] = filter
+	if dbgBloom.Enabled() {
+		dbgBloom.Printf("new filter for scope %q", scope)
+	}
 	return filter
 }
 
@@ -239,6 +262,9 @@ func (bfm *BloomFilterManager) Get(scope string) *BloomFilter {
 func (bfm *BloomFilterManager) Clear() {
 	bfm.mu.Lock()
 	defer bfm.mu.Unlock()
+	if dbgBloom.Enabled() {
+		dbgBloom.Printf("dropped the filters of %d scopes", len(bfm.filters))
+	}
 	bfm.filters = make(map[string]*BloomFilter)
 }
 
@@ -246,6 +272,10 @@ func (bfm *BloomFilterManager) Clear() {
 func (bfm *BloomFilterManager) Set(scope string, filter *BloomFilter) {
 	bfm.mu.Lock()
 	defer bfm.mu.Unlock()
+	if dbgBloom.Enabled() {
+		_, replaced := bfm.filters[scope]
+		dbgBloom.Printf("filter set for scope %q (replaced: %t)", scope, replaced)
+	}
 	bfm.filters[scope] = filter
 }
 
