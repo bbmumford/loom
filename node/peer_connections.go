@@ -185,7 +185,7 @@ type peerConn struct {
 	addresses    []lad.ReachAddress
 	state        PeerState
 	protocol     Protocol // best active transport protocol
-	successCount int      // consecutive successful gossip exchanges on current protocol
+	successCount int      // successful gossip exchanges over every transport (diagnostics; recovery counts per protocol: protoSuccesses)
 	// Per-(peer, transport) dial cooldown lives on the
 	// quality.Tracker; query via ConnectionManager.dialIsSuppressed /
 	// recordDialFailure / recordDialSuccess.
@@ -268,7 +268,8 @@ type peerConn struct {
 	// stuckRecoverySuccesses successful gossip exchanges on that same
 	// protocol — an actually-stable run.
 	stuckCount        map[Protocol]int // protocol → consecutive stuck-fail count
-	stuckSuccessSince map[Protocol]int // protocol → successCount at the last stuck event (for recovery detection)
+	stuckSuccessSince map[Protocol]int // protocol → protoSuccesses[protocol] at its last stuck event (for recovery detection)
+	protoSuccesses    map[Protocol]int // protocol → successful gossip exchanges on it, counted by noteStuckRecovery
 
 	// Stuck-kill events from the aether stall detector flow through
 	// ConnectionManager.recordDialFailure(), which increments the
@@ -4172,8 +4173,9 @@ const (
 )
 
 // noteStuckProto is called when a session closes with aether.ErrSessionStuck.
-// Increments stuckCount for the protocol and snapshots successCount so
-// noteStuckRecovery can detect "recovered for real" later.
+// Increments stuckCount for the protocol and snapshots the protocol's own
+// success count (protoSuccesses) so noteStuckRecovery can detect
+// "recovered for real" later.
 //
 // Also records the stuck-event timestamp into the sticky-bad-path memory.
 // If the peer has accumulated stickyStuckThreshold stuck-kills within the
@@ -4191,7 +4193,7 @@ func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
 		peer.stuckSuccessSince = make(map[Protocol]int)
 	}
 	peer.stuckCount[proto]++
-	peer.stuckSuccessSince[proto] = peer.successCount
+	peer.stuckSuccessSince[proto] = peer.protoSuccesses[proto]
 
 	// The caller applies the quality tracker's cooldown (recordDialFailure
 	// past stallTransientThreshold). A same-region same-origin peer's
@@ -4206,26 +4208,31 @@ func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
 	}
 }
 
-// noteStuckRecovery is called from the gossip-success path. If a peer
-// has accumulated stuckRecoverySuccesses successful exchanges on the
-// current protocol since its last stuck event, the protocol is treated
-// as recovered and stuckCount is dropped to zero so the next failure
-// (if any) starts from base cooldown rather than carrying penalty from
-// an old loss episode that has clearly passed.
+// noteStuckRecovery is called from the gossip-success path once for each
+// successful exchange on proto, and counts it against proto alone
+// (protoSuccesses): a success on another transport says nothing about
+// proto's path, so it never counts toward proto's recovery. Once
+// stuckRecoverySuccesses successes on proto have landed since proto's
+// last stuck event, proto is treated as recovered and stuckCount is
+// dropped to zero so the next failure (if any) starts from base cooldown
+// rather than carrying penalty from an old loss episode that has clearly
+// passed.
 //
 // Recovery also clears the sticky-suppression record so a protocol that
 // genuinely heals (path quality improves) is not held in suppression
 // purgatory for the full stickyStuckSuppression window.
 func (m *ConnectionManager) noteStuckRecovery(peer *peerConn, proto Protocol) {
-	if peer == nil || peer.stuckCount == nil {
+	if peer == nil {
 		return
 	}
-	count, hasCount := peer.stuckCount[proto]
-	if !hasCount || count == 0 {
+	if peer.protoSuccesses == nil {
+		peer.protoSuccesses = make(map[Protocol]int)
+	}
+	peer.protoSuccesses[proto]++
+	if peer.stuckCount[proto] == 0 {
 		return
 	}
-	since := peer.stuckSuccessSince[proto]
-	if peer.successCount-since >= stuckRecoverySuccesses {
+	if peer.protoSuccesses[proto]-peer.stuckSuccessSince[proto] >= stuckRecoverySuccesses {
 		delete(peer.stuckCount, proto)
 		delete(peer.stuckSuccessSince, proto)
 		// Sustained successful gossip means the path has actually

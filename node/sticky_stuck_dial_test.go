@@ -58,8 +58,16 @@ func TestASameRegionSameOriginPeersNoiseUDPIsNeverHeldOff(t *testing.T) {
 	}
 }
 
-// Sustained successful gossip on the protocol (noteStuckRecovery past
-// stuckRecoverySuccesses) releases it at once.
+// gossipSucceeds is the gossip-success path's stuck accounting for one
+// exchange on proto, as AcceptMeshConnection's gossip loop does it: the
+// peer's success count, then noteStuckRecovery.
+func gossipSucceeds(m *ConnectionManager, peer *peerConn, proto Protocol) {
+	peer.successCount++
+	m.noteStuckRecovery(peer, proto)
+}
+
+// Sustained successful gossip on the protocol (stuckRecoverySuccesses
+// successes on it) releases it at once; one success fewer does not.
 func TestRecoveryReleasesAHeldOffProtocol(t *testing.T) {
 	m := trackedManager()
 	peer := stuckPeer()
@@ -69,9 +77,70 @@ func TestRecoveryReleasesAHeldOffProtocol(t *testing.T) {
 	if m.tryDial(testNodeIDA, ProtoNoiseUDP) {
 		t.Fatal("noise-UDP is not held off after its stuck-kills")
 	}
-	peer.successCount += stuckRecoverySuccesses
-	m.noteStuckRecovery(peer, ProtoNoiseUDP)
+	for i := 0; i < stuckRecoverySuccesses-1; i++ {
+		gossipSucceeds(m, peer, ProtoNoiseUDP)
+	}
+	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+		t.Fatalf("noise-UDP is released after %d successes on it; it takes %d", stuckRecoverySuccesses-1, stuckRecoverySuccesses)
+	}
+	gossipSucceeds(m, peer, ProtoNoiseUDP)
 	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
 		t.Fatal("noise-UDP is still held off after the peer recovered on it")
+	}
+}
+
+// interleave runs rounds of stuckRecoverySuccesses WebSocket successes each
+// followed by one noise-UDP success, as a peer whose gossip alternates between
+// its transports does.
+func interleave(m *ConnectionManager, peer *peerConn, rounds int) {
+	for i := 0; i < rounds; i++ {
+		for j := 0; j < stuckRecoverySuccesses; j++ {
+			gossipSucceeds(m, peer, ProtoWebSocket)
+		}
+		gossipSucceeds(m, peer, ProtoNoiseUDP)
+	}
+}
+
+// Recovery is counted per transport: WebSocket successes interleaved with
+// fewer than stuckRecoverySuccesses noise-UDP successes neither release
+// noise-UDP's suppression nor reset its stuck count, and noise-UDP's
+// successes before its last stuck-kill do not count; stuckRecoverySuccesses
+// noise-UDP successes after it release noise-UDP.
+func TestOtherTransportsSuccessesNeverReleaseAHeldOffProtocol(t *testing.T) {
+	m := trackedManager()
+	peer := stuckPeer()
+	for i := 0; i < 2*stuckRecoverySuccesses; i++ {
+		gossipSucceeds(m, peer, ProtoNoiseUDP)
+	}
+	for i := 0; i < stickyStuckThreshold; i++ {
+		m.noteStuckProto(peer, ProtoNoiseUDP)
+	}
+	interleave(m, peer, stuckRecoverySuccesses-1)
+	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+		t.Fatalf("noise-UDP is released after %d successes on it interleaved with WebSocket's; it takes %d on noise-UDP", stuckRecoverySuccesses-1, stuckRecoverySuccesses)
+	}
+	if got := peer.stuckCount[ProtoNoiseUDP]; got != stickyStuckThreshold {
+		t.Fatalf("noise-UDP's stuck count is %d after WebSocket's successes, want %d", got, stickyStuckThreshold)
+	}
+	gossipSucceeds(m, peer, ProtoNoiseUDP)
+	if m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+		t.Fatalf("noise-UDP is still held off after %d successes on it since its last stuck-kill", stuckRecoverySuccesses)
+	}
+}
+
+// Other transports' successes do not erase a protocol's stuck-kills below the
+// threshold: after two noise-UDP stuck-kills and rounds of WebSocket successes
+// with noise-UDP successes short of its recovery, a third noise-UDP stuck-kill
+// holds noise-UDP off.
+func TestOtherTransportsSuccessesKeepAProtocolsStuckKills(t *testing.T) {
+	m := trackedManager()
+	peer := stuckPeer()
+	for i := 0; i < stickyStuckThreshold-1; i++ {
+		m.noteStuckProto(peer, ProtoNoiseUDP)
+	}
+	interleave(m, peer, stuckRecoverySuccesses-1)
+	m.noteStuckProto(peer, ProtoNoiseUDP)
+	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+		t.Fatalf("noise-UDP is not held off after %d stuck-kills; WebSocket's successes erased the earlier ones", stickyStuckThreshold)
 	}
 }
