@@ -606,7 +606,18 @@ func (r *HandlerRegistry) refuseWhileHeld(name string) error {
 	if r == nil || !r.held.Load() {
 		return nil
 	}
-	return fmt.Errorf("%w: %s", scope.ErrStarting, name)
+	err := fmt.Errorf("%w: %s", scope.ErrStarting, name)
+	noteRefusal(name, "held", err)
+	return err
+}
+
+// noteRefusal logs a call refused before or instead of its handler through
+// mesh.node.handler. Its parameters are typed, so a dispatch passes nothing
+// that allocates while the namespace is off.
+func noteRefusal(handler, stage string, err error) {
+	if dbgNodeHandler.Enabled() {
+		dbgNodeHandler.Printf("call to %q refused (%s): %v", handler, stage, err)
+	}
 }
 
 // UseForRole registers middleware that runs for all handlers of a given role.
@@ -1201,6 +1212,7 @@ func (r *HandlerRegistry) validateScope(ctx context.Context, h HandlerMeta) erro
 	if err == nil {
 		return nil
 	}
+	noteRefusal(h.Name(), "scope", err)
 	refusal := scope.Refusal{
 		Operation: h.Name(),
 		Caller:    scope.AuthenticatedIdentityFromContext(ctx),
@@ -1338,6 +1350,7 @@ func (r *HandlerRegistry) Dispatch(ctx context.Context, req *RPCRequest) (*RPCRe
 	}
 	resolved, ok := r.Resolve(req.Handler)
 	if !ok {
+		noteRefusal(req.Handler, "not found", ErrHandlerNotFound)
 		return nil, ErrHandlerNotFound
 	}
 	return resolved.dispatchRPC(ctx, req, nil, false)
@@ -1365,6 +1378,7 @@ func (r *HandlerRegistry) DispatchRPCWithAuth(
 	}
 	resolved, ok := r.Resolve(req.Handler)
 	if !ok {
+		noteRefusal(req.Handler, "not found", ErrHandlerNotFound)
 		return nil, ErrHandlerNotFound
 	}
 	return resolved.DispatchRPCWithAuth(ctx, req, auth)
@@ -1435,6 +1449,7 @@ func (h ResolvedHandler) dispatchRPC(
 			auth = securityctx.Default()
 		}
 		if err := auth.ValidateExecutionAuth(ctx, h.meta); err != nil {
+			noteRefusal(h.name, "authorization", err)
 			refused := &executionAuthRefusal{cause: err}
 			return &RPCResponse{
 				Success: false,
@@ -1465,6 +1480,7 @@ func (h ResolvedHandler) dispatchRPC(
 			// order) for the middlewares whose Before already completed so any
 			// resource they acquired in Before (span, semaphore, tx, counter) is
 			// released; returning straight away would leak them.
+			noteRefusal(h.name, "middleware", err)
 			rejection := &RPCResponse{Success: false, Error: err.Error(), Denied: Denial(err), Conflict: Conflict(err)}
 			rr, re := rejection, err
 			for i := idx - 1; i >= 0; i-- {
@@ -1600,6 +1616,7 @@ func (h ResolvedHandler) DispatchTaskWithAuth(
 		auth = securityctx.Default()
 	}
 	if err := auth.ValidateExecutionAuth(ctx, h.meta); err != nil {
+		noteRefusal(h.name, "authorization", err)
 		return &TaskResult{
 			TaskID: task.ID,
 			Status: TaskStatusFailed,
@@ -1704,6 +1721,7 @@ func (r *HandlerRegistry) DispatchStream(ctx context.Context, handlerName string
 	}
 	resolved, ok := r.Resolve(handlerName)
 	if !ok {
+		noteRefusal(handlerName, "not found", ErrHandlerNotFound)
 		return ErrHandlerNotFound
 	}
 	h := resolved.meta
