@@ -141,7 +141,7 @@ func TestByteStreamMeshSessionsRefuseAPeerWhoseLoomEntryDiffers(t *testing.T) {
 	// pair builds the peer's session on the far end of a pipe first, so that
 	// its preface is there for SetupMeshSession to read, and starts the
 	// peer's gossip-stream accept, whose result accepted carries.
-	pair := func(t *testing.T, peerOffer aether.WireVersions) (aether.Session, error, <-chan error) {
+	pair := func(t *testing.T, peerOffer aether.WireVersions) (aether.Session, <-chan error, error) {
 		t.Helper()
 		rt := wireTestRuntime(t)
 		other := wireTestRuntime(t)
@@ -164,12 +164,12 @@ func TestByteStreamMeshSessionsRefuseAPeerWhoseLoomEntryDiffers(t *testing.T) {
 			}
 			_ = peer.Close()
 		})
-		return sess, err, accepted
+		return sess, accepted, err
 	}
 
 	for _, name := range loomEntryNames {
 		t.Run(name, func(t *testing.T) {
-			sess, err, accepted := pair(t, withLoomEntryAt(t, name, otherWireVersion))
+			sess, accepted, err := pair(t, withLoomEntryAt(t, name, otherWireVersion))
 			if sess != nil {
 				t.Fatal("SetupMeshSession returned a session whose peer differs in " + name)
 			}
@@ -183,7 +183,7 @@ func TestByteStreamMeshSessionsRefuseAPeerWhoseLoomEntryDiffers(t *testing.T) {
 		})
 	}
 
-	sess, err, _ := pair(t, meshWireVersions(nil))
+	sess, _, err := pair(t, meshWireVersions(nil))
 	if err != nil {
 		t.Fatalf("a peer of this build: SetupMeshSession: %v", err)
 	}
