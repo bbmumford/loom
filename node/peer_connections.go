@@ -270,13 +270,13 @@ type peerConn struct {
 	stuckCount        map[Protocol]int // protocol → consecutive stuck-fail count
 	stuckSuccessSince map[Protocol]int // protocol → successCount at the last stuck event (for recovery detection)
 
-	// Sticky-bad-path detection now lives entirely on the
-	// quality.Tracker. Stuck-kill events from the aether stall
-	// detector flow through ConnectionManager.recordDialFailure(),
-	// which increments the tracker's per-(peer, transport)
-	// dial-failure count and sets a growing-schedule cooldown.
-	// Sustained successful gossip via noteStuckRecovery clears
-	// the same state.
+	// Stuck-kill events from the aether stall detector flow through
+	// ConnectionManager.recordDialFailure(), which increments the
+	// quality tracker's per-(peer, transport) dial-failure count and
+	// sets a growing-schedule cooldown, and through noteStuckProto into
+	// the ConnectionManager's sticky memory, which suppresses a protocol
+	// that keeps dying. Sustained successful gossip via
+	// noteStuckRecovery clears both.
 
 	// bestEverGrade is the highest transport grade ever achieved with
 	// this peer. Used by topology surfaces to render "what was the
@@ -1002,6 +1002,10 @@ type ConnectionManager struct {
 	affinityCacheMu  sync.RWMutex
 	affinityCache    map[string]struct{}
 	roleAffinityStat roleAffinityTelemetry
+
+	// sticky is the sticky bad-path memory noteStuckProto feeds and
+	// tryDial and dialIsSuppressed read (sticky_stuck.go).
+	sticky stickyStuckMemory
 
 	// walkerProbeAt records the last upgrade-probe time for each peer
 	// so the grade-adaptive cadence (minProbeIntervalForGrade) can rate-
@@ -3065,13 +3069,13 @@ func (m *ConnectionManager) connectPeer(ctx context.Context, peer *peerConn) {
 	pathOrder := m.pickPath(peer)
 
 	for _, proto := range pathOrder {
-		// Skip transports under dial cooldown. The tracker exposes a
-		// single growing-schedule cooldown (30s → 1m → 2m → ... → 10m
-		// cap) that covers both transient failures and the long
-		// sticky-bad-path suppression regime — repeatedly stuck
+		// Skip transports under dial cooldown or sticky suppression.
+		// The tracker's growing-schedule cooldown (30s → 1m → 2m → ...
+		// → 10m cap) covers transient failures, and repeatedly stuck
 		// sessions push the same counter from the close-with-error
-		// site, so a session that keeps tripping the aether stall
-		// detector backs off without a separate sticky-path memory.
+		// site; a protocol that takes stickyStuckThreshold stuck-kills
+		// within stickyStuckWindow is also held off for
+		// stickyStuckSuppression by the sticky memory.
 		// tryDial consumes a probe slot — call only at the actual
 		// dial gate..
 		if !m.tryDial(peer.nodeID, proto) {
@@ -4189,13 +4193,17 @@ func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
 	peer.stuckCount[proto]++
 	peer.stuckSuccessSince[proto] = peer.successCount
 
-	// Stuck-session backoff lives on the quality.Tracker. The caller
-	// in mesh_connection.go that invokes noteStuckProto also calls
-	// recordDialFailure(nodeID, proto) which increments the per-(peer,
-	// transport) dial-failure count and sets the growing cooldown,
-	// so a session that keeps tripping the aether stall detector
-	// still gets suppressed via the tracker's IsDialSuppressed query
-	// the next time the dialer asks.
+	// The caller applies the quality tracker's cooldown (recordDialFailure
+	// past stallTransientThreshold). A same-region same-origin peer's
+	// noise-UDP is never escalated there, so that the peer stays on
+	// noise-UDP, and is never suppressed here for the same reason.
+	if proto == ProtoNoiseUDP && m.isSameRegionSameOriginLocked(peer) {
+		return
+	}
+	if end, ok := m.sticky.noteKill(dialKeyFor(peer.nodeID, proto)); ok {
+		log.Printf("[AETHER] %s: %s took %d stuck-kills within %s — suppressed until %s",
+			truncID(peer.nodeID), proto, stickyStuckThreshold, stickyStuckWindow, end.Format(time.RFC3339))
+	}
 }
 
 // noteStuckRecovery is called from the gossip-success path. If a peer
@@ -4222,16 +4230,19 @@ func (m *ConnectionManager) noteStuckRecovery(peer *peerConn, proto Protocol) {
 		delete(peer.stuckSuccessSince, proto)
 		// Sustained successful gossip means the path has actually
 		// healed; clear the tracker's dial-failure state so the
-		// growing cooldown starts fresh from a future failure.
+		// growing cooldown starts fresh from a future failure, and the
+		// sticky memory's kills and suppression of the pair.
 		m.recordDialSuccess(peer.nodeID, proto)
+		m.sticky.clear(dialKeyFor(peer.nodeID, proto))
 	}
 }
 
 // Dial-suppression / cooldown / path-score-skip logic moved to:
 //
 //   - quality.Tracker.IsDialSuppressed (queried via dialIsSuppressed).
-//     One growing-schedule cooldown covering both transient failures
-//     and the long sticky-bad-path regime — no separate boolean.
+//     One growing-schedule cooldown covering transient failures and
+//     repeated stalls; the sticky memory (sticky_stuck.go) holds off a
+//     protocol that keeps dying for stickyStuckSuppression on top of it.
 //   - quality.dialCooldownDuration (30s → 1m → 2m → 4m → 8m → 10m cap).
 //     The previous per-protocol base values became obsolete when
 //     transport class and physical distance were decoupled via

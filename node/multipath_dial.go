@@ -409,12 +409,15 @@ func dialKeyFor(peerID string, proto Protocol) string {
 	return quality.Key(peerID, proto.String())
 }
 
-// dialIsSuppressed reports whether the (peer, transport) pair is in
-// dial cooldown right now. PURE PREDICATE — for observability,
-// dashboards, and dual-checks. Sites that are about to actually
-// attempt a dial must call tryDial instead, which consumes an
+// dialIsSuppressed reports whether the (peer, transport) pair is held by
+// the sticky memory or in dial cooldown right now. PURE PREDICATE — for
+// observability, dashboards, and dual-checks. Sites that are about to
+// actually attempt a dial must call tryDial instead, which consumes an
 // opportunistic-probe slot.
 func (m *ConnectionManager) dialIsSuppressed(peerID string, proto Protocol) bool {
+	if m.sticky.suppressed(dialKeyFor(peerID, proto)) {
+		return true
+	}
 	if m.qualityTracker == nil {
 		return false
 	}
@@ -427,8 +430,12 @@ func (m *ConnectionManager) dialIsSuppressed(peerID string, proto Protocol) bool
 // timestamp when allowing through during a cooldown — call
 // this exactly once at the start of a dial attempt; otherwise the
 // probe slot is wasted on a non-dialing check. Companion to
-// dialIsSuppressed (which is the pure predicate form).
+// dialIsSuppressed (which is the pure predicate form). A pair the sticky
+// memory holds is refused outright, before any probe slot is taken.
 func (m *ConnectionManager) tryDial(peerID string, proto Protocol) bool {
+	if m.sticky.suppressed(dialKeyFor(peerID, proto)) {
+		return false
+	}
 	if m.qualityTracker == nil {
 		return true
 	}
