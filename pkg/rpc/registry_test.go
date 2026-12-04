@@ -322,8 +322,9 @@ func TestRegisterAllAtomic_Success(t *testing.T) {
 
 // TestRegistrationRefusesZeroRequirement: a non-nil Requirement whose arm was
 // never set is refused on every registration path, so a handler cannot reach
-// enforcement carrying a requirement that declares nothing. The three declared
-// arms and a nil Requirement still register.
+// enforcement carrying a requirement that declares nothing. The declared arms
+// and a nil Requirement still register, and an any-capability Requirement
+// naming no capability, or an empty one, is refused as admitting nobody.
 func TestRegistrationRefusesZeroRequirement(t *testing.T) {
 	zero := func(op string) Handler {
 		h := atomicH(op)
@@ -344,15 +345,24 @@ func TestRegistrationRefusesZeroRequirement(t *testing.T) {
 		t.Fatalf("Count = %d after refused registrations, want 0", reg.Count())
 	}
 
+	for name, empty := range map[string]scope.Requirement{"none named": scope.AnyCapability(), "an empty one": scope.AnyCapability("orbtr:records.read", "")} {
+		h := atomicH("Z4")
+		h.Requirement = &empty
+		if err := reg.Register(h); err == nil {
+			t.Fatalf("Register accepted an any-capability Requirement with %s", name)
+		}
+	}
+
 	open, capability, nexus := scope.Open(), scope.Capability("orbtr:records.read"), scope.Nexus()
-	for op, req := range map[string]*scope.Requirement{"Open": &open, "Cap": &capability, "Nexus": &nexus, "None": nil} {
+	anyOf := scope.AnyCapability("orbtr:records.read", "orbtr:records.write")
+	for op, req := range map[string]*scope.Requirement{"Open": &open, "Cap": &capability, "Nexus": &nexus, "AnyOf": &anyOf, "None": nil} {
 		h := atomicH(op)
 		h.Requirement = req
 		if err := reg.Register(h); err != nil {
 			t.Errorf("Register(%s): %v", op, err)
 		}
 	}
-	if reg.Count() != 4 {
-		t.Errorf("Count = %d, want 4", reg.Count())
+	if reg.Count() != 5 {
+		t.Errorf("Count = %d, want 5", reg.Count())
 	}
 }

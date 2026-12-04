@@ -174,7 +174,10 @@ func (r *Registry) prepareStored(h Handler) (fqn, role string, stored *Handler, 
 		return "", "", nil, fmt.Errorf("handler %s has a non-declarable scope %q: declare a concrete scope tag (the ScopeUnset zero value and the ScopeUnknown proto-decay sentinel are refused)", h.FQN(), h.Scope)
 	}
 	if h.Requirement != nil && h.Requirement.Kind == scope.ArmUnset {
-		return "", "", nil, fmt.Errorf("handler %s declares a Requirement with no authorization arm: build it with scope.Open, scope.Capability or scope.Nexus", h.FQN())
+		return "", "", nil, fmt.Errorf("handler %s declares a Requirement with no authorization arm: build it with scope.Open, scope.Capability, scope.AnyCapability or scope.Nexus", h.FQN())
+	}
+	if h.Requirement != nil && h.Requirement.Kind == scope.ArmAnyCapability && !h.Requirement.Valid() {
+		return "", "", nil, fmt.Errorf("handler %s declares an any-capability Requirement naming no capability, or an empty one: it would admit nobody", h.FQN())
 	}
 	stored = owned(&h)
 	if err := readDeclaration(stored); err != nil {
