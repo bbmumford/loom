@@ -91,7 +91,7 @@ func TestAnyCapabilityHoldsItsOwnSortedSet(t *testing.T) {
 	if a, b := AdvertisedRequirement(&req, ScopeNone), AdvertisedRequirement(ptr(AnyCapability("orbtr:a", "orbtr:b")), ScopeNone); a != b || a != "anyCapability:orbtr:a,orbtr:b" {
 		t.Fatalf("advertised %q and %q, want both anyCapability:orbtr:a,orbtr:b", a, b)
 	}
-	if Capability("orbtr:a") != Capability("orbtr:a") || !slices.Equal(Capability("orbtr:a").Caps(), []string{"orbtr:a"}) || Nexus().Caps() != nil {
+	if one, two := Capability("orbtr:a"), Capability("orbtr:a"); one != two || !slices.Equal(one.Caps(), []string{"orbtr:a"}) || Nexus().Caps() != nil {
 		t.Fatal("Capability is not comparable, or Caps misreads a single or nexus arm")
 	}
 }
