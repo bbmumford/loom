@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/bbmumford/loom/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* an any-of capability arm, judged by the same Authorizer as one capability, and refused empty at registration ([37eee6b](https://github.com/bbmumford/loom/commit/37eee6bcd2bf29537fe108ec412696d39c3cc29a))
+
 ## [0.1.0](https://github.com/bbmumford/loom/compare/v0.0.6...v0.1.0) (2026-12-03)
 
 
