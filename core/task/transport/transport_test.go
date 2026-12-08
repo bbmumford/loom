@@ -11,13 +11,14 @@ import (
 
 	task "github.com/bbmumford/loom/core/task"
 	"github.com/bbmumford/loom/core/task/gateway"
+	"github.com/bbmumford/loom/ports"
 )
 
 func TestBindGatewayTransport(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	gw, err := gateway.NewGateway(gateway.GatewayConfig{ID: "gw-test"})
+	gw, err := gateway.NewGateway(gateway.GatewayConfig{ID: "gw-test"}, gateway.WithExecutionPrincipalReader(testPrincipalReader{}))
 	if err != nil {
 		t.Fatalf("NewGateway: %v", err)
 	}
@@ -38,8 +39,8 @@ func TestBindGatewayTransport(t *testing.T) {
 		SLO:       task.TaskSLO{},
 	}
 
-	if err := gw.Enqueue(testTask); err != nil {
-		t.Fatalf("Enqueue: %v", err)
+	if err := gw.EnqueueAuthorized(testPrincipalContext(t), testTask); err != nil {
+		t.Fatalf("EnqueueAuthorized: %v", err)
 	}
 
 	var offer task.TaskOffer
@@ -149,4 +150,34 @@ func (m *mockTransport) Close() error {
 		close(m.closed)
 	}
 	return nil
+}
+
+type testPrincipalKey struct{}
+
+// testPrincipal is an established execution principal for one fixed
+// partition, as an authenticated producer's gateway reads it.
+type testPrincipal struct{ partitionKey ports.ExecutionPartitionKey }
+
+func (p testPrincipal) PartitionKey() ports.ExecutionPartitionKey { return p.partitionKey }
+
+func (p testPrincipal) AuthorizeExecution(ctx context.Context) (context.Context, func(), error) {
+	return context.WithValue(ctx, testPrincipalKey{}, ports.ExecutionPrincipal(p)), func() {}, nil
+}
+
+type testPrincipalReader struct{}
+
+func (testPrincipalReader) ExecutionPrincipal(ctx context.Context) (ports.ExecutionPrincipal, bool) {
+	principal, ok := ctx.Value(testPrincipalKey{}).(ports.ExecutionPrincipal)
+	return principal, ok && principal != nil && principal.PartitionKey().Valid()
+}
+
+// testPrincipalContext carries the fixed test principal EnqueueAuthorized
+// admits a task under.
+func testPrincipalContext(t *testing.T) context.Context {
+	t.Helper()
+	key, err := ports.NewExecutionPartitionKey("realm=test|tenant=app|org=one|kind=user|id=7|space=default")
+	if err != nil {
+		t.Fatalf("NewExecutionPartitionKey: %v", err)
+	}
+	return context.WithValue(context.Background(), testPrincipalKey{}, ports.ExecutionPrincipal(testPrincipal{partitionKey: key}))
 }

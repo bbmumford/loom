@@ -206,20 +206,6 @@ func (s *FilePeerStore) All() []PersistedPeer {
 	return result
 }
 
-// StartPeriodicSave spawns runPeriodicSave on its own goroutine.
-//
-// ⚠ THE GOROUTINE IT SPAWNS IS NOT ENROLLED IN ANY WaitGroup, so a caller
-// that cancels ctx and exits does not wait for the final save. Runtime.Go's
-// doc states the rule this breaks: bare `go fn()` callers are invisible to
-// wg.Wait and may outlive Close. Prefer
-// runPeriodicSave under a tracked goroutine — Runtime does exactly that at
-// its call site, so the final save is drained by `rt.cancel(); rt.wg.Wait()`.
-// This wrapper is kept for callers outside Runtime that have no waitgroup to
-// enrol in; for them the final save remains best-effort.
-func (s *FilePeerStore) StartPeriodicSave(ctx context.Context) {
-	go s.runPeriodicSave(ctx)
-}
-
 // runPeriodicSave saves the peer list at the configured interval and performs
 // a final save when ctx is cancelled. Runs synchronously: the caller owns the
 // goroutine, and therefore owns whether the final save is waited for.

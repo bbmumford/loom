@@ -1414,7 +1414,7 @@ func (m *ConnectionManager) registerMeshSession(ctx context.Context, nodeID stri
 		// and its bidi remains live for that purpose; the active-
 		// session lookup in GetBidiRPC naturally selects the new
 		// session's bidi instead. No explicit eviction needed.
-		// Kept for log-trace continuity:
+		// Logged so a trace shows where dispatch moved:
 		log.Printf("[AETHER] Grade upgrade for %s (%d→%d) — dispatch routes through new session's bidi via active-session lookup",
 			truncID(nodeID), oldGrade, newGrade)
 

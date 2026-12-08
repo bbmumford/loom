@@ -513,8 +513,9 @@ func TestExecutorCarriesExactGatewayPrincipalFromBackgroundContext(t *testing.T)
 		t.Fatalf("same-ID copy reached pipeline: %v", events)
 	}
 
-	// The compatibility enqueue is intentionally body-only and also cannot
-	// establish execution authority from Task.Partition.
+	// An assignment for a task the gateway never admitted under an
+	// established principal is refused: Task.Partition establishes no
+	// execution authority.
 	bodyOnly := &meshtask.Task{
 		ID:        "body-only-task",
 		Partition: "hstles",
@@ -522,9 +523,6 @@ func TestExecutorCarriesExactGatewayPrincipalFromBackgroundContext(t *testing.T)
 		Tags:      []string{h.Name()},
 		SLO:       meshtask.TaskSLO{Latency: time.Second},
 		CreatedAt: time.Now(),
-	}
-	if err := gw.Enqueue(bodyOnly); err != nil {
-		t.Fatalf("legacy Enqueue: %v", err)
 	}
 	executor.executeAssignment(context.Background(), meshtask.Assignment{
 		Task:          bodyOnly,

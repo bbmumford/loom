@@ -2034,7 +2034,7 @@ func (m *ConnectionManager) AggregateAetherStats() map[string]uint64 {
 		"aether_ack_emit_immediate":   0,
 		"aether_ack_emit_delay_timer": 0,
 		"aether_ack_emit_duplicate":   0,
-		// Anti-replay + frame-validation counters retained for back-compat:
+		// Anti-replay + frame-validation counters:
 		"aether_suspicious_acks":    0,
 		"aether_replay_duplicates":  0,
 		"aether_replay_ancient":     0,

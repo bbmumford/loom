@@ -143,8 +143,8 @@ func (a *AuditLogger) writeLog(msg string) {
 
 // Close flushes and closes the audit logger
 func (a *AuditLogger) Close() error {
-	// Nothing to close since we open/close file on each write
-	// This method exists for interface compatibility
+	// Each write opens and closes the file itself, so the runtime's
+	// shutdown call finds nothing left to flush or release.
 	return nil
 }
 

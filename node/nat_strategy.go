@@ -31,7 +31,7 @@ const natClassMetaKey = "nat_class"
 // Returns "" when the behaviour is fully unknown (both axes zero) — the
 // caller should then omit the metadata key entirely rather than publish
 // a meaningless "0:0", keeping records of unclassified nodes minimal and
-// indistinguishable from older nodes that never advertised at all.
+// indistinguishable from a node that publishes no classification.
 func encodeNATBehaviour(b nat.NATBehaviour) string {
 	if b.Mapping == nat.MappingUnknown && b.Filtering == nat.FilteringUnknown {
 		return ""

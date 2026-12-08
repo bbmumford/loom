@@ -25,7 +25,7 @@ func TestTheTaskTransportLogsItsMessagesThroughItsNamespace(t *testing.T) {
 	run := func(id string) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		gw, err := gateway.NewGateway(gateway.GatewayConfig{ID: "gw-debug"})
+		gw, err := gateway.NewGateway(gateway.GatewayConfig{ID: "gw-debug"}, gateway.WithExecutionPrincipalReader(testPrincipalReader{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestTheTaskTransportLogsItsMessagesThroughItsNamespace(t *testing.T) {
 		mt := newMockTransport()
 		binding := BindGateway(ctx, gw, mt)
 		defer func() { binding.Stop(); binding.Wait() }()
-		if err := gw.Enqueue(&task.Task{ID: id, Partition: "p", Role: "role"}); err != nil {
+		if err := gw.EnqueueAuthorized(testPrincipalContext(t), &task.Task{ID: id, Partition: "p", Role: "role"}); err != nil {
 			t.Fatal(err)
 		}
 		select {

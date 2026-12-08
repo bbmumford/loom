@@ -25,7 +25,7 @@ func TestTheGatewayLogsItsEventsThroughItsNamespaces(t *testing.T) {
 	run := func(id string) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		gw, err := NewGateway(GatewayConfig{ID: "gw-debug"})
+		gw, err := NewGateway(GatewayConfig{ID: "gw-debug"}, WithExecutionPrincipalReader(gatewayPrincipalReader{}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,10 +34,10 @@ func TestTheGatewayLogsItsEventsThroughItsNamespaces(t *testing.T) {
 		}
 		defer gw.Stop()
 		tk := &task.Task{ID: id, Partition: "p", Role: "role"}
-		if err := gw.Enqueue(tk); err != nil {
+		if err := enqueueAs(t, gw, tk); err != nil {
 			t.Fatal(err)
 		}
-		if err := gw.Enqueue(&task.Task{ID: id}); err == nil {
+		if err := enqueueAs(t, gw, &task.Task{ID: id}); err == nil {
 			t.Fatal("a second task with the same ID was admitted")
 		}
 		var offer task.TaskOffer

@@ -473,16 +473,6 @@ func (g *Gateway) Stop() {
 	})
 }
 
-// Enqueue inserts a task into the gateway queue.
-//
-// Enqueue is the compatibility, body-only path. It deliberately does not bind
-// Task.Partition as authority, so an executor started without an independently
-// established principal will reject the task before auth, middleware, or the
-// handler runs. Authenticated producers should use EnqueueAuthorized.
-func (g *Gateway) Enqueue(t *task.Task) error {
-	return g.noteAdmission(t, g.enqueue(t, nil, false))
-}
-
 // EnqueueAuthorized admits a task only when the injected product reader can
 // read a server-established principal carrying a nonzero opaque partition key.
 // The principal is retained privately against this exact task pointer for
@@ -520,10 +510,12 @@ func (g *Gateway) enqueueAuthorized(ctx context.Context, t *task.Task) error {
 	if !ok || principal == nil || !principal.PartitionKey().Valid() {
 		return errors.New("task: authorized enqueue requires an established execution principal")
 	}
-	return g.enqueue(t, principal, true)
+	return g.enqueue(t, principal)
 }
 
-func (g *Gateway) enqueue(t *task.Task, principal ports.ExecutionPrincipal, bind bool) error {
+// enqueue admits t bound to principal, whose partition key enqueueAuthorized
+// has checked is valid.
+func (g *Gateway) enqueue(t *task.Task, principal ports.ExecutionPrincipal) error {
 	if t == nil {
 		return errors.New("task: enqueue nil task")
 	}
@@ -531,12 +523,9 @@ func (g *Gateway) enqueue(t *task.Task, principal ports.ExecutionPrincipal, bind
 		return errors.New("task: enqueue requires a nonempty task ID")
 	}
 	now := g.clock.Now()
-	var partitionKey ports.ExecutionPartitionKey
-	if bind && principal != nil {
-		partitionKey = principal.PartitionKey()
-		if !g.limiter.Allow(now, partitionKey) {
-			return fmt.Errorf("task: execution partition %s rate limited", partitionKey.Fingerprint())
-		}
+	partitionKey := principal.PartitionKey()
+	if !g.limiter.Allow(now, partitionKey) {
+		return fmt.Errorf("task: execution partition %s rate limited", partitionKey.Fingerprint())
 	}
 
 	owned := t.Clone()
@@ -566,14 +555,12 @@ func (g *Gateway) enqueue(t *task.Task, principal ports.ExecutionPrincipal, bind
 		g.mu.Unlock()
 		return errors.New("task: task ID is already admitted")
 	}
-	if bind {
-		if g.partitionOutstanding[partitionKey] >= g.config.MaxOutstandingPerPartition {
-			g.mu.Unlock()
-			return fmt.Errorf(
-				"task: execution partition %s outstanding limit reached",
-				partitionKey.Fingerprint(),
-			)
-		}
+	if g.partitionOutstanding[partitionKey] >= g.config.MaxOutstandingPerPartition {
+		g.mu.Unlock()
+		return fmt.Errorf(
+			"task: execution partition %s outstanding limit reached",
+			partitionKey.Fingerprint(),
+		)
 	}
 	// The queue is checked before the store admits anything, so a refused
 	// producer leaves no durable admission and may enqueue the same id again.
@@ -581,19 +568,13 @@ func (g *Gateway) enqueue(t *task.Task, principal ports.ExecutionPrincipal, bind
 		g.mu.Unlock()
 		return errors.New("task: gateway queue is full")
 	}
-	var stored ports.ExecutionPrincipal
-	if bind {
-		stored = principal
-	}
 	if err := g.store.Admit(g.storeCtx, taskstore.Record{
-		Task: owned, Principal: stored, AdmittedAt: now, State: taskstore.StateWaiting,
+		Task: owned, Principal: principal, AdmittedAt: now, State: taskstore.StateWaiting,
 	}); err != nil {
 		g.mu.Unlock()
 		return fmt.Errorf("task: admit: %w", err)
 	}
-	if bind {
-		g.partitionOutstanding[partitionKey]++
-	}
+	g.partitionOutstanding[partitionKey]++
 
 	admission := &taskAdmission{
 		submitted:         t,

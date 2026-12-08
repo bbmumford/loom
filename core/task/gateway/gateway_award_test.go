@@ -82,7 +82,7 @@ func newAwardFixture(t *testing.T, rule bidding.AwardRule) *awardFixture {
 	t.Helper()
 	f := &awardFixture{clock: &awardClock{now: time.Unix(10_000, 0)}}
 	gw, err := NewGateway(GatewayConfig{ID: "gw-award", BidWindow: time.Second, OfferTTL: 5 * time.Second},
-		WithClock(f.clock), WithAwardRule(rule),
+		WithClock(f.clock), WithAwardRule(rule), WithExecutionPrincipalReader(gatewayPrincipalReader{}),
 		WithAwardRecorder(func(_ task.TaskOffer, d bidding.AwardDecision) {
 			f.mu.Lock()
 			f.decisions = append(f.decisions, d)
@@ -97,7 +97,7 @@ func newAwardFixture(t *testing.T, rule bidding.AwardRule) *awardFixture {
 	if err := gw.Start(ctx); err != nil {
 		t.Fatalf("gw.Start: %v", err)
 	}
-	if err := gw.Enqueue(&task.Task{ID: "job-1", Partition: "p", Role: "role"}); err != nil {
+	if err := enqueueAs(t, gw, &task.Task{ID: "job-1", Partition: "p", Role: "role"}); err != nil {
 		t.Fatal(err)
 	}
 	select {

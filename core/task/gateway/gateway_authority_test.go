@@ -52,6 +52,14 @@ func gatewayPrincipalFor(t *testing.T, canonical string) gatewayPrincipal {
 	return gatewayPrincipal{partitionKey: partitionKey}
 }
 
+// enqueueAs admits tk under one fixed established principal, as an
+// authenticated producer does; the gateway must read principals through
+// gatewayPrincipalReader.
+func enqueueAs(t *testing.T, g *Gateway, tk *task.Task) error {
+	t.Helper()
+	return g.EnqueueAuthorized(gatewayPrincipalContext(gatewayPrincipalFor(t, "realm=test|tenant=app|org=one|kind=user|id=7|space=default")), tk)
+}
+
 func gatewayPrincipalContext(principal gatewayPrincipal) context.Context {
 	return context.WithValue(
 		context.Background(),
@@ -109,9 +117,11 @@ func TestEnqueueAuthorizedBindsOnlyTheExactTaskPointer(t *testing.T) {
 		t.Fatalf("same-ID copy binding = (%s, %v), want empty/false", partitionKey.Fingerprint(), ok)
 	}
 
+	// A task offered with no established principal is not admitted, so it
+	// never gains a binding: the body's Partition establishes nothing.
 	bodyOnly := &task.Task{ID: "body-only", Partition: "partitionKey"}
-	if err := g.Enqueue(bodyOnly); err != nil {
-		t.Fatalf("legacy Enqueue: %v", err)
+	if err := g.EnqueueAuthorized(context.Background(), bodyOnly); err == nil {
+		t.Fatal("EnqueueAuthorized admitted a task with no established principal")
 	}
 	if partitionKey, ok := g.EstablishedExecutionPartition(bodyOnly); ok || partitionKey.Valid() {
 		t.Fatalf("body-only binding = (%s, %v), want empty/false", partitionKey.Fingerprint(), ok)
@@ -302,9 +312,6 @@ func TestAdmissionOwnsSnapshotAndRejectsAllExternalPointerReuse(t *testing.T) {
 	}
 	if err := g.EnqueueAuthorized(gatewayPrincipalContext(principal), submitted); err != nil {
 		t.Fatalf("EnqueueAuthorized: %v", err)
-	}
-	if err := g.Enqueue(submitted); err == nil || !strings.Contains(err.Error(), "already admitted") {
-		t.Fatalf("compatibility re-enqueue = %v, want already admitted", err)
 	}
 	if err := g.EnqueueAuthorized(gatewayPrincipalContext(principal), submitted); err == nil ||
 		!strings.Contains(err.Error(), "already admitted") {

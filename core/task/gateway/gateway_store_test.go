@@ -72,7 +72,7 @@ func newKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
 func storeGateway(t *testing.T, st taskstore.Store, clock *awardClock, cfg GatewayConfig, opts ...GatewayOption) *Gateway {
 	t.Helper()
 	cfg.ID = "store-test"
-	base := []GatewayOption{WithClock(clock), WithAwardRule(cheapestRule{}), WithStore(st)}
+	base := []GatewayOption{WithClock(clock), WithAwardRule(cheapestRule{}), WithStore(st), WithExecutionPrincipalReader(gatewayPrincipalReader{})}
 	g, err := NewGateway(cfg, append(base, opts...)...)
 	if err != nil {
 		t.Fatalf("NewGateway: %v", err)
@@ -116,7 +116,7 @@ func TestAnAwardCommitsASignedLeaseWhoseIdentityIsTheFenceAndAnAdmittedReceiptCo
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{LeaseDuration: 10 * time.Second, TakeoverWindow: time.Minute},
 		WithLeaseSigner(edSigner{priv: priv}), WithReceiptVerifier(receiptVerifier{}))
-	if err := g.Enqueue(&task.Task{ID: "job-1", Partition: "p1"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-1", Partition: "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	a := awardTo(t, g, "job-1", "node-a")
@@ -159,7 +159,7 @@ func TestARefusedReceiptFailsTheAttemptAndNeverCompletesTheTask(t *testing.T) {
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{LeaseDuration: 10 * time.Second, MaxAttempts: 1},
 		WithLeaseSigner(edSigner{priv: priv}), WithReceiptVerifier(receiptVerifier{}))
-	if err := g.Enqueue(&task.Task{ID: "job-r"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-r"}); err != nil {
 		t.Fatal(err)
 	}
 	a := awardTo(t, g, "job-r", "node-a")
@@ -179,7 +179,7 @@ func TestTheHolderRenewsItsLeaseAndASupersededVersionRenewsNothing(t *testing.T)
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{LeaseDuration: 10 * time.Second, TakeoverWindow: time.Minute},
 		WithLeaseSigner(edSigner{priv: priv}))
-	if err := g.Enqueue(&task.Task{ID: "job-2"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-2"}); err != nil {
 		t.Fatal(err)
 	}
 	first := awardTo(t, g, "job-2", "node-a")
@@ -212,7 +212,7 @@ func TestAnUnrenewedLeaseIsOfferedForATakeoverOnTheSameLease(t *testing.T) {
 	st := taskstore.NewMemoryStore()
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{LeaseDuration: 10 * time.Second, TakeoverWindow: 30 * time.Second})
-	if err := g.Enqueue(&task.Task{ID: "job-3"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-3"}); err != nil {
 		t.Fatal(err)
 	}
 	first := awardTo(t, g, "job-3", "node-a")
@@ -236,7 +236,7 @@ func TestATakeoverWindowWithNoWinnerReapsTheTaskWithItsCause(t *testing.T) {
 	st := taskstore.NewMemoryStore()
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{LeaseDuration: 10 * time.Second, TakeoverWindow: 30 * time.Second})
-	if err := g.Enqueue(&task.Task{ID: "job-4"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-4"}); err != nil {
 		t.Fatal(err)
 	}
 	awardTo(t, g, "job-4", "node-a")
@@ -259,7 +259,7 @@ func TestAWaitingTaskEndsAtItsMaximumWaitOrWhenTheStoreEndsItsWait(t *testing.T)
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	mem := taskstore.NewMemoryStore()
 	g := storeGateway(t, mem, clock, GatewayConfig{MaxWait: time.Minute})
-	if err := g.Enqueue(&task.Task{ID: "job-5"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-5"}); err != nil {
 		t.Fatal(err)
 	}
 	g.produceOffers()
@@ -271,7 +271,7 @@ func TestAWaitingTaskEndsAtItsMaximumWaitOrWhenTheStoreEndsItsWait(t *testing.T)
 
 	swept := &sweptStore{MemoryStore: taskstore.NewMemoryStore()}
 	h := storeGateway(t, swept, clock, GatewayConfig{})
-	if err := h.Enqueue(&task.Task{ID: "job-6"}); err != nil {
+	if err := enqueueAs(t, h, &task.Task{ID: "job-6"}); err != nil {
 		t.Fatal(err)
 	}
 	h.produceOffers()
@@ -291,7 +291,7 @@ func TestASigningFailureCommitsNoAwardAndOffersTheTaskAgain(t *testing.T) {
 	st := taskstore.NewMemoryStore()
 	clock := &awardClock{now: time.Unix(1_800_000_000, 0)}
 	g := storeGateway(t, st, clock, GatewayConfig{}, WithLeaseSigner(edSigner{priv: priv, fail: true}))
-	if err := g.Enqueue(&task.Task{ID: "job-7"}); err != nil {
+	if err := enqueueAs(t, g, &task.Task{ID: "job-7"}); err != nil {
 		t.Fatal(err)
 	}
 	g.produceOffers()

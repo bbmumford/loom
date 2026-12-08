@@ -32,7 +32,6 @@ import (
 	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/nat"
 	"github.com/ORBTR/aether/noise"
-	quictransport "github.com/ORBTR/aether/quic"
 	"github.com/ORBTR/aether/relay"
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/anchor"
@@ -1255,34 +1254,6 @@ func Initialize(cfg Config) (*Runtime, error) {
 			_ = rt.shutdownMeshDB()
 			cancel()
 			return nil, err
-		}
-	}
-
-	// Step 7b: Initialize QUIC fallback transport if enabled (deprecated)
-	if false { // QUIC disabled - VL1 is primary
-		quicPort := 41642 // Default QUIC port
-
-		quicCfg := quictransport.QuicTransportConfig{
-			LocalNode:  rt.identity.NodeID,
-			PrivateKey: rt.identity.PrivateKey,
-			ListenAddr: fmt.Sprintf(":%d", quicPort),
-		}
-
-		quicTr, err := quictransport.NewQuicTransport(quicCfg)
-		if err != nil {
-			log.Printf("[NODE] Warning: QUIC transport initialization failed: %v", err)
-			// Non-fatal - VL1 is the primary transport
-		} else {
-			// Register QUIC with the global transport registry for selector fallback
-			aether.RegisterTransport(aether.ProtocolQUIC, quicTr)
-			log.Printf("[NODE] QUIC fallback transport initialized (port: %d)", quicPort)
-
-			// Start QUIC listener
-			rt.Go("quic.listener", func() {
-				if err := rt.runQUICListener(ctx, quicTr); err != nil && err != context.Canceled {
-					log.Printf("[NODE] QUIC listener error: %v", err)
-				}
-			})
 		}
 	}
 
@@ -2849,7 +2820,7 @@ func (rt *Runtime) bootstrapPeers(ctx context.Context, cfg Config) error {
 
 			// Start periodic save (every 5 min + final save on shutdown).
 			//
-			// Enrolled via rt.Go, NOT StartPeriodicSave: the final save runs
+			// Enrolled via rt.Go, not a bare goroutine: the final save runs
 			// on ctx cancellation, and Shutdown's `rt.cancel(); rt.wg.Wait()`
 			// must actually wait for it. A bare `go` here is invisible to
 			// wg.Wait (see Runtime.Go's doc), so the process could exit before
@@ -2980,17 +2951,16 @@ func (rt *Runtime) startVL1Listener(ctx context.Context) error {
 		transportType := "vl1" // default for VL1 listeners (typically noise-udp)
 		l, partition, tt := listener, fallbackPartition, transportType
 		rt.Go("vl1.accept_loop", func() {
-			rt.acceptIncomingSessionsWithMux(ctx, l, partition, tt)
+			rt.acceptIncomingSessions(ctx, l, partition, tt)
 		})
 	}
 
 	return nil
 }
 
-// acceptIncomingSessionsWithMux accepts incoming VL1 sessions and sets up Aether.
+// acceptIncomingSessions accepts incoming VL1 sessions and sets up Aether.
 // All sessions go through AcceptIncomingMeshSession for full Aether lifecycle.
-// The "WithMux" name is retained for backward compatibility with call sites.
-func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener aether.Listener, fallbackPartition string, transportType string) {
+func (rt *Runtime) acceptIncomingSessions(ctx context.Context, listener aether.Listener, fallbackPartition string, transportType string) {
 	log.Printf("[NODE] Listening for incoming Aether sessions (partition fallback: %s)...", fallbackPartition)
 
 	for {
@@ -3058,52 +3028,6 @@ func (rt *Runtime) acceptIncomingSessionsWithMux(ctx context.Context, listener a
 }
 
 // AcceptMeshConnection owns the gossip lifecycle for all paths, inbound included.
-
-// runQUICListener runs the QUIC listener for fallback transport
-func (rt *Runtime) runQUICListener(ctx context.Context, quicTr *quictransport.QuicTransport) error {
-	listener, err := quicTr.Listen(ctx)
-	if err != nil {
-		return fmt.Errorf("start QUIC listener: %w", err)
-	}
-	defer closeDiscarded(listener)
-
-	log.Printf("[NODE] QUIC listener started on %s", listener.Addr())
-
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		session, err := listener.Accept(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			log.Printf("[NODE] QUIC accept error: %v", err)
-			continue
-		}
-
-		// Register session with health monitor
-		rt.RegisterSession(session)
-
-		// Handle session via Aether — same path as all other transports
-		go func(s aether.Connection) {
-			defer func() {
-				rt.UnregisterSession(s.RemoteNodeID())
-				closeDiscarded(s)
-			}()
-
-			nodeID := string(s.RemoteNodeID())
-			conn := s.NetConn()
-			log.Printf("[NODE] QUIC session accepted from %s, negotiating Aether", s.RemoteNodeID().Short())
-			// QUIC handshake carries no service-name claim, so let gossip
-			// propagate the peer's Member record.
-			rt.AcceptIncomingMeshSession(ctx, conn, nodeID, ProtoQUIC, "", "", "", "")
-		}(session)
-	}
-}
 
 // PublishHandlersToLAD publishes handler metadata to LAD for service discovery
 // This enables remote nodes to query auth requirements before routing

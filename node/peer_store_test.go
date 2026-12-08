@@ -302,7 +302,9 @@ func TestPeriodicSaveWritesOnTheTickerAndAgainOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.Add(peerEntry(testNodeIDB, "syd", time.Now()))
 
-	s.StartPeriodicSave(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); s.runPeriodicSave(ctx) }()
+	defer func() { cancel(); <-done }()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
