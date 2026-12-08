@@ -11,29 +11,28 @@ import (
 
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
-	"github.com/bbmumford/whisper"
 )
 
-// ladSnapshotCodec implements whisper.SnapshotCodec on top of the
+// ladSnapshotCodec implements SnapshotCodec on top of the
 // LAD wire envelope. Manifest, ShardRequest and ShardChunk all use a
 // compact length-prefixed format; erasure coding is delegated to the
-// shared whisper.ReedSolomonErasure helper. Records ride the wire as
+// shared ReedSolomonErasure helper. Records ride the wire as
 // the same protobuf-marshalled LADRecord form used elsewhere — keeps
-// the cache.Apply path identical between G1 sync, G3 rumor, G4
+// the cache.Apply path identical between G1 sync, the directory topic, G4
 // reconcile, and G6 snapshot transfers.
 type ladSnapshotCodec struct {
-	whisper.ReedSolomonErasure
+	ReedSolomonErasure
 }
 
 // NewLADSnapshotCodec returns a codec usable with
-// whisper.NewSnapshotDriver.
-func NewLADSnapshotCodec() whisper.SnapshotCodec { return &ladSnapshotCodec{} }
+// NewSnapshotDriver.
+func NewLADSnapshotCodec() SnapshotCodec { return &ladSnapshotCodec{} }
 
 // EncodeManifest serialises a SnapshotManifest into wire bytes.
 //
 //	[hlc uint64][fingerprint uint64][record_count uint32][total_bytes uint64]
 //	[shard_count uint8][is_anchor uint8]
-func (c *ladSnapshotCodec) EncodeManifest(m whisper.SnapshotManifest) ([]byte, error) {
+func (c *ladSnapshotCodec) EncodeManifest(m SnapshotManifest) ([]byte, error) {
 	out := make([]byte, 8+8+4+8+1+1)
 	binary.BigEndian.PutUint64(out[0:8], m.HLC)
 	binary.BigEndian.PutUint64(out[8:16], m.Fingerprint)
@@ -47,11 +46,11 @@ func (c *ladSnapshotCodec) EncodeManifest(m whisper.SnapshotManifest) ([]byte, e
 }
 
 // DecodeManifest deserialises a SnapshotManifest from wire bytes.
-func (c *ladSnapshotCodec) DecodeManifest(body []byte) (whisper.SnapshotManifest, error) {
+func (c *ladSnapshotCodec) DecodeManifest(body []byte) (SnapshotManifest, error) {
 	if len(body) < 30 {
-		return whisper.SnapshotManifest{}, fmt.Errorf("snapshot: short manifest")
+		return SnapshotManifest{}, fmt.Errorf("snapshot: short manifest")
 	}
-	return whisper.SnapshotManifest{
+	return SnapshotManifest{
 		HLC:         binary.BigEndian.Uint64(body[0:8]),
 		Fingerprint: binary.BigEndian.Uint64(body[8:16]),
 		RecordCount: binary.BigEndian.Uint32(body[16:20]),
@@ -62,22 +61,22 @@ func (c *ladSnapshotCodec) DecodeManifest(body []byte) (whisper.SnapshotManifest
 }
 
 // EncodeShardRequest packs a ShardSpec into wire bytes.
-func (c *ladSnapshotCodec) EncodeShardRequest(spec whisper.SnapshotShardSpec) ([]byte, error) {
+func (c *ladSnapshotCodec) EncodeShardRequest(spec SnapshotShardSpec) ([]byte, error) {
 	return []byte{spec.ShardIndex, spec.ShardCount}, nil
 }
 
 // DecodeShardRequest unpacks a ShardSpec.
-func (c *ladSnapshotCodec) DecodeShardRequest(body []byte) (whisper.SnapshotShardSpec, error) {
+func (c *ladSnapshotCodec) DecodeShardRequest(body []byte) (SnapshotShardSpec, error) {
 	if len(body) < 2 {
-		return whisper.SnapshotShardSpec{}, fmt.Errorf("snapshot: short shard request")
+		return SnapshotShardSpec{}, fmt.Errorf("snapshot: short shard request")
 	}
-	return whisper.SnapshotShardSpec{ShardIndex: body[0], ShardCount: body[1]}, nil
+	return SnapshotShardSpec{ShardIndex: body[0], ShardCount: body[1]}, nil
 }
 
 // EncodeShardChunk packs a chunk into wire bytes.
 //
 //	[shard_index uint8][chunk_index uint16][total_chunks uint16][body_len uint32][body]
-func (c *ladSnapshotCodec) EncodeShardChunk(ch whisper.SnapshotChunk) ([]byte, error) {
+func (c *ladSnapshotCodec) EncodeShardChunk(ch SnapshotChunk) ([]byte, error) {
 	out := make([]byte, 1+2+2+4+len(ch.Body))
 	out[0] = ch.ShardIndex
 	binary.BigEndian.PutUint16(out[1:3], ch.ChunkIndex)
@@ -88,9 +87,9 @@ func (c *ladSnapshotCodec) EncodeShardChunk(ch whisper.SnapshotChunk) ([]byte, e
 }
 
 // DecodeShardChunk unpacks a chunk.
-func (c *ladSnapshotCodec) DecodeShardChunk(body []byte) (whisper.SnapshotChunk, error) {
+func (c *ladSnapshotCodec) DecodeShardChunk(body []byte) (SnapshotChunk, error) {
 	if len(body) < 9 {
-		return whisper.SnapshotChunk{}, fmt.Errorf("snapshot: short chunk")
+		return SnapshotChunk{}, fmt.Errorf("snapshot: short chunk")
 	}
 	bodyLen := binary.BigEndian.Uint32(body[5:9])
 	// Compare in uint64. `9 + int(bodyLen)` overflows to a negative int on a
@@ -98,9 +97,9 @@ func (c *ladSnapshotCodec) DecodeShardChunk(body []byte) (whisper.SnapshotChunk,
 	// then panics out of range; uint64 makes the bound correct on 32- and
 	// 64-bit builds alike.
 	if uint64(9)+uint64(bodyLen) > uint64(len(body)) {
-		return whisper.SnapshotChunk{}, fmt.Errorf("snapshot: truncated chunk body")
+		return SnapshotChunk{}, fmt.Errorf("snapshot: truncated chunk body")
 	}
-	return whisper.SnapshotChunk{
+	return SnapshotChunk{
 		ShardIndex:  body[0],
 		ChunkIndex:  binary.BigEndian.Uint16(body[1:3]),
 		TotalChunks: binary.BigEndian.Uint16(body[3:5]),
@@ -122,7 +121,7 @@ func (c *ladSnapshotCodec) DecodeShardChunk(body []byte) (whisper.SnapshotChunk,
 //
 // Decode failures fall through silently (the record is dropped),
 // matching the encodeRecords tolerance applied elsewhere.
-func (c *ladSnapshotCodec) PartitionForShard(records [][]byte, spec whisper.SnapshotShardSpec) [][]byte {
+func (c *ladSnapshotCodec) PartitionForShard(records [][]byte, spec SnapshotShardSpec) [][]byte {
 	if spec.ShardCount == 0 {
 		return records
 	}
@@ -144,7 +143,7 @@ func (c *ladSnapshotCodec) PartitionForShard(records [][]byte, spec whisper.Snap
 	return out
 }
 
-// ladSnapshotStore implements whisper.SnapshotStore on top of the
+// ladSnapshotStore implements SnapshotStore on top of the
 // directory cache. Records are wire-form protobuf; the snapshot's
 // HLC is the cache's max HLC across all records; fingerprint is the
 // cache's existing XOR-based content fingerprint.
@@ -153,7 +152,7 @@ type ladSnapshotStore struct {
 }
 
 // NewLADSnapshotStore returns a SnapshotStore backed by the cache.
-func NewLADSnapshotStore(c *cache.DirectoryCache) whisper.SnapshotStore {
+func NewLADSnapshotStore(c *cache.DirectoryCache) SnapshotStore {
 	return &ladSnapshotStore{cache: c}
 }
 

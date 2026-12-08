@@ -42,7 +42,7 @@ var envelopeVersions = map[uint16][2]uint32{
 }
 
 // reconcileProfiles maps a gossip.reconcile version to its profile. Version 1
-// is the 64-bucket XOR digest in whisper's G2B encoding, with the bucket counts
+// is the 64-bucket XOR digest in swarm/gossip's GB encoding, with the bucket counts
 // a requester may send bounded to [1, 256], the range the frame's count byte
 // carries.
 var reconcileProfiles = map[uint16]ReconcileProfile{
@@ -62,7 +62,7 @@ func WireVersions() aether.WireVersions {
 // ReconcileProfile is one gossip.reconcile version. Buckets is the count the
 // initiator's GB request sends; a responder digests at whatever count the
 // request carries when it lies in [MinBuckets, MaxBuckets] and refuses any
-// other (whisper.WithDigestBucketBounds), so the two sides always compare one
+// other (WithDigestBucketBounds), so the two sides always compare one
 // bucket partition.
 type ReconcileProfile struct {
 	Version    uint16

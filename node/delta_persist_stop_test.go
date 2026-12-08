@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bbmumford/whisper"
+	"github.com/bbmumford/loom/core/directory/gossip"
 )
 
 // These tests cover the wait a runtime's stop sequence makes for its tracker's
@@ -27,10 +27,10 @@ type gatedPersistence struct {
 	release chan struct{}
 
 	mu    sync.Mutex
-	saves [][]whisper.PersistedPeerState
+	saves [][]gossip.PersistedPeerState
 }
 
-func (p *gatedPersistence) Save(states []whisper.PersistedPeerState) error {
+func (p *gatedPersistence) Save(states []gossip.PersistedPeerState) error {
 	select {
 	case p.started <- struct{}{}:
 	default:
@@ -42,12 +42,12 @@ func (p *gatedPersistence) Save(states []whisper.PersistedPeerState) error {
 	return nil
 }
 
-func (p *gatedPersistence) Load() ([]whisper.PersistedPeerState, error) { return nil, nil }
+func (p *gatedPersistence) Load() ([]gossip.PersistedPeerState, error) { return nil, nil }
 
-func (p *gatedPersistence) written() [][]whisper.PersistedPeerState {
+func (p *gatedPersistence) written() [][]gossip.PersistedPeerState {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([][]whisper.PersistedPeerState(nil), p.saves...)
+	return append([][]gossip.PersistedPeerState(nil), p.saves...)
 }
 
 // Stopping a runtime waits for its tracker's last watermark save. The stop
@@ -58,7 +58,7 @@ func (p *gatedPersistence) written() [][]whisper.PersistedPeerState {
 // generation has started to read.
 func TestStoppingARuntimeWaitsForItsLastWatermarkSave(t *testing.T) {
 	rt := deltaRuntime(t, t.TempDir())
-	rt.deltaTracker = whisper.NewDeltaTracker()
+	rt.deltaTracker = gossip.NewDeltaTracker()
 	backend := &gatedPersistence{started: make(chan struct{}, 1), release: make(chan struct{})}
 	store := rt.persistDeltaWatermarks(backend)
 	rt.deltaTracker.UpdateWatermark("peer-a", time.Now())
@@ -92,7 +92,7 @@ func TestStoppingARuntimeWaitsForItsLastWatermarkSave(t *testing.T) {
 	if len(saves) != 1 || len(saves[0]) != 1 || saves[0][0].PeerID != "peer-a" {
 		t.Fatalf("the last save wrote %+v, want one save holding peer-a's watermark", saves)
 	}
-	if err := store.Save([]whisper.PersistedPeerState{{PeerID: "late"}}); err != nil {
+	if err := store.Save([]gossip.PersistedPeerState{{PeerID: "late"}}); err != nil {
 		t.Fatalf("a save after the stop: %v", err)
 	}
 	if got := len(backend.written()); got != 1 {
@@ -118,7 +118,7 @@ func TestTheWatermarkStoreWritesOneSaveAfterItsContextEnds(t *testing.T) {
 	}
 	save := func(peer string) {
 		t.Helper()
-		if err := store.Save([]whisper.PersistedPeerState{{PeerID: peer}}); err != nil {
+		if err := store.Save([]gossip.PersistedPeerState{{PeerID: peer}}); err != nil {
 			t.Fatalf("Save %s: %v", peer, err)
 		}
 	}

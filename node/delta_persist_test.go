@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bbmumford/whisper"
+	"github.com/bbmumford/loom/core/directory/gossip"
 )
 
 // These tests cover the delta-watermark persistence backend
@@ -23,7 +23,7 @@ import (
 // attaches this backend under the data directory so a restarted node resumes
 // delta exchange with a peer whose watermark is still fresh.
 
-func newTestPersistence(t *testing.T) (whisper.DeltaPersistence, string) {
+func newTestPersistence(t *testing.T) (gossip.DeltaPersistence, string) {
 	t.Helper()
 	dir := t.TempDir()
 	return NewJSONDeltaPersistence(dir), filepath.Join(dir, ".mesh", "watermarks.json")
@@ -47,7 +47,7 @@ func TestLoadOnAFirstEverBootReturnsNothingAndNoError(t *testing.T) {
 func TestSaveThenLoadRoundTripsTheWatermarks(t *testing.T) {
 	p, _ := newTestPersistence(t)
 
-	want := []whisper.PersistedPeerState{
+	want := []gossip.PersistedPeerState{
 		{PeerID: "peer-a"},
 		{PeerID: "peer-b"},
 	}
@@ -104,7 +104,7 @@ func TestWatermarkSaveLeavesNoTemporaryFileBehind(t *testing.T) {
 	p, path := newTestPersistence(t)
 
 	for i := 0; i < 3; i++ {
-		if err := p.Save([]whisper.PersistedPeerState{{PeerID: "peer-a"}}); err != nil {
+		if err := p.Save([]gossip.PersistedPeerState{{PeerID: "peer-a"}}); err != nil {
 			t.Fatalf("Save %d: %v", i, err)
 		}
 	}
@@ -131,10 +131,10 @@ func TestWatermarkSaveLeavesNoTemporaryFileBehind(t *testing.T) {
 func TestASubsequentSaveReplacesRatherThanAccumulates(t *testing.T) {
 	p, _ := newTestPersistence(t)
 
-	if err := p.Save([]whisper.PersistedPeerState{{PeerID: "old-a"}, {PeerID: "old-b"}}); err != nil {
+	if err := p.Save([]gossip.PersistedPeerState{{PeerID: "old-a"}, {PeerID: "old-b"}}); err != nil {
 		t.Fatalf("first Save: %v", err)
 	}
-	if err := p.Save([]whisper.PersistedPeerState{{PeerID: "new-only"}}); err != nil {
+	if err := p.Save([]gossip.PersistedPeerState{{PeerID: "new-only"}}); err != nil {
 		t.Fatalf("second Save: %v", err)
 	}
 
@@ -155,7 +155,7 @@ func TestASubsequentSaveReplacesRatherThanAccumulates(t *testing.T) {
 // full-snapshot burst and nothing would say why.
 func TestACorruptedFileErrorsRatherThanLookingLikeAFirstBoot(t *testing.T) {
 	p, path := newTestPersistence(t)
-	if err := p.Save([]whisper.PersistedPeerState{{PeerID: "peer-a"}}); err != nil {
+	if err := p.Save([]gossip.PersistedPeerState{{PeerID: "peer-a"}}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if err := os.WriteFile(path, []byte("{not json at all"), 0o600); err != nil {
@@ -204,7 +204,7 @@ func requirePersistedPeer(t *testing.T, dir, peer string) {
 	if err != nil {
 		t.Fatalf("the runtime stopped before its watermarks were written: %v", err)
 	}
-	var states []whisper.PersistedPeerState
+	var states []gossip.PersistedPeerState
 	if err := json.Unmarshal(data, &states); err != nil {
 		t.Fatalf("%s does not decode: %v", path, err)
 	}
@@ -269,7 +269,7 @@ func TestTwoRuntimesInOneProcessKeepSeparateWatermarks(t *testing.T) {
 func TestAWatermarkPastTheStalenessBoundIsDropped(t *testing.T) {
 	dir := t.TempDir()
 	stale := time.Now().Add(-(deltaWatermarkMaxAge + 10*time.Minute))
-	if err := NewJSONDeltaPersistence(dir).Save([]whisper.PersistedPeerState{
+	if err := NewJSONDeltaPersistence(dir).Save([]gossip.PersistedPeerState{
 		{PeerID: "peer-old", Watermark: stale, ExchangeCount: 3, LastActivity: stale},
 	}); err != nil {
 		t.Fatalf("Save: %v", err)

@@ -20,7 +20,6 @@ import (
 	"github.com/ORBTR/aether/flow"
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
-	"github.com/bbmumford/whisper"
 	"google.golang.org/protobuf/proto"
 
 	gossippb "github.com/bbmumford/loom/core/directory/gossip/pb"
@@ -312,7 +311,7 @@ func TestAResponderLeavesAStreamATypedResetEnded(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunGossipResponder(context.Background(), counted, rc, cache.NewDirectoryCache(), testProfile(t), "vl1_aaa", whisper.NewDeltaTracker(), nil)
+		RunGossipResponder(context.Background(), counted, rc, cache.NewDirectoryCache(), testProfile(t), "vl1_aaa", NewDeltaTracker(), nil)
 	}()
 	select {
 	case <-done:
@@ -337,7 +336,7 @@ func TestAResponderLeavesWhenItsReconcileStreamEnds(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunGossipResponder(context.Background(), g, rc, cache.NewDirectoryCache(), testProfile(t), "vl1_aaa", whisper.NewDeltaTracker(), nil)
+		RunGossipResponder(context.Background(), g, rc, cache.NewDirectoryCache(), testProfile(t), "vl1_aaa", NewDeltaTracker(), nil)
 	}()
 	select {
 	case <-done:
@@ -358,7 +357,7 @@ func TestAnInitiatorLeavesAStreamATypedResetEnded(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunGossipLoopWithPeer(context.Background(), st, rcOpen, cache.NewDirectoryCache(), testProfile(t), 10*time.Millisecond, "vl1_bbb", whisper.NewDeltaTracker(), nil)
+		RunGossipLoopWithPeer(context.Background(), st, rcOpen, cache.NewDirectoryCache(), testProfile(t), 10*time.Millisecond, "vl1_bbb", NewDeltaTracker(), nil)
 	}()
 	select {
 	case <-done:
@@ -378,11 +377,11 @@ func TestAnInitiatorLeavesWhenItsReconcileStreamEnds(t *testing.T) {
 	p := testProfile(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go runGossipResponderLoop(ctx, newGossipConn(peer, ctx), newGossipConn(&idleStream{Stream: peer}, ctx), cache.NewDirectoryCache(), p, nil, nil, whisper.NewDeltaTracker(), "vl1_aaa")
+	go runGossipResponderLoop(ctx, newGossipConn(peer, ctx), newGossipConn(&idleStream{Stream: peer}, ctx), cache.NewDirectoryCache(), p, nil, nil, NewDeltaTracker(), "vl1_aaa")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunGossipLoopWithPeer(ctx, st, rcOpen, cache.NewDirectoryCache(), p, 10*time.Millisecond, "vl1_bbb", whisper.NewDeltaTracker(), nil)
+		RunGossipLoopWithPeer(ctx, st, rcOpen, cache.NewDirectoryCache(), p, 10*time.Millisecond, "vl1_bbb", NewDeltaTracker(), nil)
 	}()
 	select {
 	case <-done:
@@ -451,7 +450,7 @@ func TestAnInitiatorEndsAStreamOutOfAlignment(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		RunGossipLoopWithPeer(ctx, st, rcOpen, cache.NewDirectoryCache(), testProfile(t), 10*time.Millisecond, "vl1_bbb", whisper.NewDeltaTracker(), nil)
+		RunGossipLoopWithPeer(ctx, st, rcOpen, cache.NewDirectoryCache(), testProfile(t), 10*time.Millisecond, "vl1_bbb", NewDeltaTracker(), nil)
 	}()
 	select {
 	case <-done:

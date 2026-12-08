@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/bbmumford/loom/core/directory/gossip"
-	"github.com/bbmumford/whisper"
 )
 
 // The declared bounds of the persisted delta watermarks, which
@@ -67,7 +66,7 @@ func (rt *Runtime) startDeltaTracker() {
 //
 // TODO: wait on the tracker's save loop itself once AttachPersistence returns
 // a handle for it.
-func (rt *Runtime) persistDeltaWatermarks(backend whisper.DeltaPersistence) *deltaWatermarkStore {
+func (rt *Runtime) persistDeltaWatermarks(backend gossip.DeltaPersistence) *deltaWatermarkStore {
 	store := &deltaWatermarkStore{backend: backend, ended: rt.ctx.Done(), last: make(chan struct{})}
 	rt.deltaTracker.AttachPersistence(rt.ctx, store, deltaWatermarkSaveInterval, deltaWatermarkMaxAge)
 	rt.Go("gossip.delta_watermark_save", store.waitLastSave)
@@ -83,7 +82,7 @@ func (rt *Runtime) persistDeltaWatermarks(backend whisper.DeltaPersistence) *del
 // write would land after Shutdown had returned, under a directory the next
 // generation is already reading.
 type deltaWatermarkStore struct {
-	backend whisper.DeltaPersistence
+	backend gossip.DeltaPersistence
 	ended   <-chan struct{}
 
 	mu     sync.Mutex
@@ -93,7 +92,7 @@ type deltaWatermarkStore struct {
 
 // Save writes the tracker's snapshot through backend, and nothing once the
 // last save of this generation has been written.
-func (s *deltaWatermarkStore) Save(states []whisper.PersistedPeerState) error {
+func (s *deltaWatermarkStore) Save(states []gossip.PersistedPeerState) error {
 	select {
 	case <-s.ended:
 	default:
@@ -110,7 +109,7 @@ func (s *deltaWatermarkStore) Save(states []whisper.PersistedPeerState) error {
 }
 
 // Load reads the persisted snapshot from backend.
-func (s *deltaWatermarkStore) Load() ([]whisper.PersistedPeerState, error) {
+func (s *deltaWatermarkStore) Load() ([]gossip.PersistedPeerState, error) {
 	return s.backend.Load()
 }
 
@@ -137,7 +136,7 @@ func (rt *Runtime) persistsToDataDir() bool {
 // rename) so a crash mid-save can never produce a half-written file
 // that fails to parse on the next Load.
 //
-// Backing format is a flat array of whisper.PersistedPeerState — the
+// Backing format is a flat array of gossip.PersistedPeerState — the
 // schema lives in whisper to keep the persistence boundary one-sided
 // (consumers don't dictate to whisper what it persists; whisper
 // dictates the schema, consumers pick the storage).
@@ -157,7 +156,7 @@ type jsonDeltaPersistence struct {
 // each Save returns its create-temp error, which the tracker's save loop
 // logs. The runtime keeps running without persisted watermarks, so every
 // restart starts cold.
-func NewJSONDeltaPersistence(dataDir string) whisper.DeltaPersistence {
+func NewJSONDeltaPersistence(dataDir string) gossip.DeltaPersistence {
 	dir := filepath.Join(dataDir, ".mesh")
 	_ = os.MkdirAll(dir, 0o700)
 	return &jsonDeltaPersistence{
@@ -168,7 +167,7 @@ func NewJSONDeltaPersistence(dataDir string) whisper.DeltaPersistence {
 // Save writes the snapshot atomically. Temp file + rename so a crash
 // mid-write never leaves a half-encoded JSON that the next Load can't
 // parse — instead the rename is the atomic commit point.
-func (p *jsonDeltaPersistence) Save(states []whisper.PersistedPeerState) error {
+func (p *jsonDeltaPersistence) Save(states []gossip.PersistedPeerState) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -203,7 +202,7 @@ func (p *jsonDeltaPersistence) Save(states []whisper.PersistedPeerState) error {
 // Load reads the persisted snapshot. Missing file returns (nil, nil)
 // — the first-ever boot case. Corrupted or unreadable files return
 // an error so the caller can log and continue with empty state.
-func (p *jsonDeltaPersistence) Load() ([]whisper.PersistedPeerState, error) {
+func (p *jsonDeltaPersistence) Load() ([]gossip.PersistedPeerState, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -214,7 +213,7 @@ func (p *jsonDeltaPersistence) Load() ([]whisper.PersistedPeerState, error) {
 		}
 		return nil, fmt.Errorf("watermarks: read: %w", err)
 	}
-	var out []whisper.PersistedPeerState
+	var out []gossip.PersistedPeerState
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, fmt.Errorf("watermarks: decode: %w", err)
 	}

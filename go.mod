@@ -13,16 +13,16 @@ require (
 	github.com/bbmumford/ratelimit v0.2.0
 	github.com/bbmumford/reach v0.1.0
 	github.com/bbmumford/route v0.1.0
-	github.com/bbmumford/swarm v0.5.0
+	github.com/bbmumford/swarm v0.6.0
 	github.com/bbmumford/tursoraft v0.1.0
 	github.com/bbmumford/weft v0.2.0
-	github.com/bbmumford/whisper v0.0.20
 	github.com/go-chi/chi/v5 v5.3.1
 	github.com/gobwas/ws v1.4.0
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/hashicorp/raft v1.7.3
 	github.com/hashicorp/yamux v0.1.2
+	github.com/klauspost/reedsolomon v1.13.3
 	github.com/shirou/gopsutil/v3 v3.24.5
 	github.com/soheilhy/cmux v0.1.5
 	golang.org/x/crypto v0.57.0
@@ -38,6 +38,7 @@ require (
 	github.com/armon/go-metrics v0.4.1 // indirect
 	github.com/bbmumford/envreq v0.0.2 // indirect
 	github.com/bbmumford/go-libsql v0.1.0 // indirect
+	github.com/bbmumford/whisper v0.0.20 // indirect
 	github.com/boltdb/bolt v1.3.1 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/fatih/color v1.13.0 // indirect
@@ -55,7 +56,6 @@ require (
 	github.com/hashicorp/golang-lru v0.5.0 // indirect
 	github.com/hashicorp/raft-boltdb/v2 v2.3.1 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
-	github.com/klauspost/reedsolomon v1.13.3 // indirect
 	github.com/libsql/sqlite-antlr4-parser v0.0.0-20240327125255-dbf53b6cbf06 // indirect
 	github.com/lufia/plan9stats v0.0.0-20211012122336-39d0f177ccd0 // indirect
 	github.com/mattn/go-colorable v0.1.13 // indirect

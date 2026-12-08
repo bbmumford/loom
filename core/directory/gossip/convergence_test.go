@@ -16,7 +16,6 @@ import (
 
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
-	"github.com/bbmumford/whisper"
 )
 
 // seedTime is a fixed record timestamp. Convergence is a property of record
@@ -89,7 +88,7 @@ func gossipRound(t *testing.T, initiator, responder *cache.DirectoryCache, respI
 		defer close(done)
 		runGossipResponderLoop(ctx, gResp, rResp, responder, p, nil,
 			func() *ExchangeMeta { return &ExchangeMeta{} },
-			whisper.NewDeltaTracker(), respID)
+			NewDeltaTracker(), respID)
 	}()
 
 	_, err := GossipOverConn(ctx, gInit, initiator, p, &ExchangeMeta{})

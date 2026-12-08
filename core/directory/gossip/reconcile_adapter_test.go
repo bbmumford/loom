@@ -9,14 +9,13 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"github.com/bbmumford/whisper"
-	"github.com/bbmumford/whisper/iblt"
+	"github.com/bbmumford/swarm/iblt"
 )
 
 // tableBytes writes a G4 table body in the LAD codec's layout from its header
 // fields and cells, so a test can hand the decoder a stream whose header and
 // body disagree.
-func tableBytes(k uint32, seed uint64, count uint32, mode whisper.ReconcileMode, cells []iblt.Cell) []byte {
+func tableBytes(k uint32, seed uint64, count uint32, mode ReconcileMode, cells []iblt.Cell) []byte {
 	out := make([]byte, 17)
 	binary.BigEndian.PutUint32(out[0:4], k)
 	binary.BigEndian.PutUint64(out[4:12], seed)
@@ -42,15 +41,15 @@ func TestATableTheWireDoesNotDescribeIsRefusedBeforeItIsBuilt(t *testing.T) {
 		name string
 		body []byte
 	}{
-		{"header one byte short", tableBytes(3, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})[:16]},
-		{"k of 0", tableBytes(0, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"k of 1, which the IBLT would raise to 2", tableBytes(1, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"k of 17", tableBytes(17, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"k of 0xFFFFFFFF", tableBytes(0xFFFFFFFF, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"0 cells, which the IBLT would raise to 1", tableBytes(3, 9, 0, whisper.ReconcileRate15, nil)},
-		{"2 cells declared, 1 present", tableBytes(3, 9, 2, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"0xFFFFFFFF cells declared", tableBytes(3, 9, 0xFFFFFFFF, whisper.ReconcileRate15, []iblt.Cell{cell})},
-		{"a cell one byte short", tableBytes(3, 9, 1, whisper.ReconcileRate15, []iblt.Cell{cell})[:17+reconcileCellSize-1]},
+		{"header one byte short", tableBytes(3, 9, 1, ReconcileRate15, []iblt.Cell{cell})[:16]},
+		{"k of 0", tableBytes(0, 9, 1, ReconcileRate15, []iblt.Cell{cell})},
+		{"k of 1, which the IBLT would raise to 2", tableBytes(1, 9, 1, ReconcileRate15, []iblt.Cell{cell})},
+		{"k of 17", tableBytes(17, 9, 1, ReconcileRate15, []iblt.Cell{cell})},
+		{"k of 0xFFFFFFFF", tableBytes(0xFFFFFFFF, 9, 1, ReconcileRate15, []iblt.Cell{cell})},
+		{"0 cells, which the IBLT would raise to 1", tableBytes(3, 9, 0, ReconcileRate15, nil)},
+		{"2 cells declared, 1 present", tableBytes(3, 9, 2, ReconcileRate15, []iblt.Cell{cell})},
+		{"0xFFFFFFFF cells declared", tableBytes(3, 9, 0xFFFFFFFF, ReconcileRate15, []iblt.Cell{cell})},
+		{"a cell one byte short", tableBytes(3, 9, 1, ReconcileRate15, []iblt.Cell{cell})[:17+reconcileCellSize-1]},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,11 +61,11 @@ func TestATableTheWireDoesNotDescribeIsRefusedBeforeItIsBuilt(t *testing.T) {
 	}
 
 	cells := []iblt.Cell{cell, {KeySum: iblt.Key{9}, KeyHashSum: 7, Count: -1}, {}}
-	tbl, mode, err := codec.DecodeTable(tableBytes(4, 0xABCD, 3, whisper.ReconcileRateless, cells))
+	tbl, mode, err := codec.DecodeTable(tableBytes(4, 0xABCD, 3, ReconcileRateless, cells))
 	if err != nil {
 		t.Fatalf("a well-formed table: %v", err)
 	}
-	if tbl.K() != 4 || tbl.Seed() != 0xABCD || len(tbl.Cells()) != 3 || mode != whisper.ReconcileRateless {
+	if tbl.K() != 4 || tbl.Seed() != 0xABCD || len(tbl.Cells()) != 3 || mode != ReconcileRateless {
 		t.Fatalf("decoded k=%d seed=%#x cells=%d mode=%d", tbl.K(), tbl.Seed(), len(tbl.Cells()), mode)
 	}
 	for i, c := range tbl.Cells() {
@@ -83,13 +82,13 @@ func TestATableTheWireDoesNotDescribeIsRefusedBeforeItIsBuilt(t *testing.T) {
 	if err != nil || mode2 != mode || len(again.Cells()) != 3 || again.K() != 4 || again.Seed() != 0xABCD {
 		t.Fatalf("round trip: %v, mode %d, k %d", err, mode2, again.K())
 	}
-	// The mode byte is carried as written; whisper's responder refuses one
+	// The mode byte is carried as written; the engine's responder refuses one
 	// outside its two modes before it builds anything.
-	_, mode3, err := codec.DecodeTable(tableBytes(3, 9, 1, whisper.ReconcileMode(7), []iblt.Cell{cell}))
+	_, mode3, err := codec.DecodeTable(tableBytes(3, 9, 1, ReconcileMode(7), []iblt.Cell{cell}))
 	if err != nil || mode3 != 7 {
 		t.Fatalf("mode byte 7 decoded as %d, %v", mode3, err)
 	}
-	if err := whisper.NewReconcileDriver(codec, nil, nil).RunResponderRound(nil, tableBytes(3, 9, 1, whisper.ReconcileMode(7), []iblt.Cell{cell})); err == nil {
+	if err := NewReconcileDriver(codec, nil, nil).RunResponderRound(nil, tableBytes(3, 9, 1, ReconcileMode(7), []iblt.Cell{cell})); err == nil {
 		t.Fatalf("the responder built a table for a mode it does not have")
 	}
 }

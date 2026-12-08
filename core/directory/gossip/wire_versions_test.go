@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	sg "github.com/bbmumford/swarm/gossip"
 	"io"
 	"net"
 	"testing"
@@ -19,7 +20,6 @@ import (
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
 	gossippb "github.com/bbmumford/loom/core/directory/gossip/pb"
-	"github.com/bbmumford/whisper"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -188,7 +188,7 @@ func TestEnvelopesCarryTheNegotiatedVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := newLADG1Codec(p).EncodeExchange(nil, &whisper.ExchangeMeta{})
+	b, err := newLADG1Codec(p).EncodeExchange(nil, &ExchangeMeta{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestTheResponderAppliesNothingFromAnEnvelopeAtAnUnsupportedVersion(t *testi
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, whisper.NewDeltaTracker(), "node-init")
+		runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, NewDeltaTracker(), "node-init")
 	}()
 
 	refused := envelopeAt(t, 2, 1, memberRecordBytes(t, "node-refused"))
@@ -349,7 +349,7 @@ func TestAGBExchangeComparesTheRequestersBuckets(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, whisper.NewDeltaTracker(), "node-init")
+		runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, NewDeltaTracker(), "node-init")
 	}()
 	req := p.Reconcile
 	req.Buckets = n
@@ -394,13 +394,13 @@ func TestTheGBRequesterRefusesAnotherCount(t *testing.T) {
 		if _, err := io.CopyN(io.Discard, far, int64(hdr[4])*8); err != nil {
 			return
 		}
-		_ = whisper.WriteBucketDigest(far, c.BucketDigest(32), 0)
+		_ = sg.WriteBucketDigest(far, c.BucketDigest(32), 0)
 	}()
 	_ = near.SetDeadline(time.Now().Add(5 * time.Second))
 	err := escalateBucketDigest(near, c, p.Reconcile)
 	_ = near.Close()
 	_ = far.Close()
-	var ce *whisper.DigestBucketCountError
+	var ce *sg.DigestBucketCountError
 	if !errors.As(err, &ce) || ce.Count != 32 || ce.Min != int(p.Reconcile.Buckets) || ce.Max != int(p.Reconcile.Buckets) {
 		t.Fatalf("a 32-bucket reply to a %d-bucket request: err = %v, want a count refusal", p.Reconcile.Buckets, err)
 	}
@@ -420,7 +420,7 @@ func TestTheGBRequesterRefusesAnotherCount(t *testing.T) {
 		}()
 		_ = near.SetDeadline(time.Now().Add(time.Second))
 		err := escalateBucketDigest(near, c, bad)
-		if !errors.Is(err, whisper.ErrDigestBucketCount) {
+		if !errors.Is(err, sg.ErrDigestBucketCount) {
 			t.Errorf("profile %+v: err = %v, want ErrDigestBucketCount", bad, err)
 		}
 		if <-wrote {
@@ -449,7 +449,7 @@ func TestTheGBResponderAnswersOnlyItsProfilesCounts(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, whisper.NewDeltaTracker(), "node-init")
+			runGossipResponderLoop(ctx, gResp, rResp, resp, p, nil, nil, NewDeltaTracker(), "node-init")
 		}()
 		req := ReconcileProfile{Version: 1, Buckets: tc.n, MinBuckets: 1, MaxBuckets: 256}
 		_ = gInit.SetDeadline(time.Now().Add(time.Second))

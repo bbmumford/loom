@@ -34,8 +34,8 @@ import (
 // onExchange is called after each successful exchange with RTT and sync results.
 // metaProvider, if non-nil, returns ExchangeMeta for connection signaling.
 //
-// stream carries the stream-0 frames (G1 record exchange, G2 digest probe,
-// GB bucket digest, G3 rumor, G5 rumor ACK). reconcileStream carries G4
+// stream carries the stream-0 frames (G1 record exchange, GB bucket
+// digest). reconcileStream carries G4
 // set-difference reconciliation and G6 snapshot frames on a dedicated aether
 // stream — separating these traffic classes eliminates the abandoned-read race
 // where a timed-out G4 round's residual bytes poison G1's read path on a shared
@@ -84,7 +84,7 @@ func RunGossipLoopWithPeer(ctx context.Context, stream aether.Stream, reconcileS
 //
 // reconcileStream is the dedicated aether stream for G4/G6 frames; a parallel
 // responder loop dispatches G4 (set-difference reconcile) and G6 (snapshot)
-// frames on that stream while G1, G2 and GB stay on `stream`. Both streams are
+// frames on that stream while G1 and GB stay on `stream`. Both streams are
 // required. dt is the caller's delta tracker and p the session's negotiated
 // gossip profile, as for RunGossipLoopWithPeer.
 func RunGossipResponder(ctx context.Context, stream aether.Stream, reconcileStream aether.Stream, c *cache.DirectoryCache, p Profile,
@@ -110,7 +110,7 @@ func RunGossipResponder(ctx context.Context, stream aether.Stream, reconcileStre
 	dbgGossipStream.Printf("Responder exited: streamID=%d, ctxErr=%v", stream.StreamID(), ctx.Err())
 }
 
-// gossipChunkSize bounds one Send of a gossip conn. Whisper and GossipOverConn write
+// gossipChunkSize bounds one Send of a gossip conn. The engine and GossipOverConn write
 // a frame's body with one Write, and a Write on a StreamConn is one Send, while a
 // session limits one message below the frame caps here: a byte-stream session to the
 // 1 MiB its delivery queue holds per stream, less the queue's 64 B entry cost, and a
@@ -160,7 +160,7 @@ func (c *gossipConn) streamEnded() bool { return !c.stream.IsOpen() }
 // isFatalGossipError returns true for errors that mean the connection or its stream
 // is dead. A stream ended with a typed reset (aether.ErrStreamOverrun,
 // aether.ErrStreamRefused) returns its end from every further read at once, so read
-// as transient it would spin whisper's RunResponder and fail every initiator
+// as transient it would spin the engine's RunResponder and fail every initiator
 // exchange for the session's life; read as fatal it ends the loop and the session's
 // gossip loop reopens the stream. aether.ErrSessionWriteFailed is the session's end.
 func isFatalGossipError(err error) bool {

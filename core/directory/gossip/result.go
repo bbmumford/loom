@@ -1,0 +1,17 @@
+/*
+ * Copyright (c) 2026 Brandon Miller-Mumford.
+ * Licensed under the MIT License; see LICENSE.
+ */
+package gossip
+
+import "time"
+
+// GossipResult captures the outcome of a single gossip exchange round.
+type GossipResult struct {
+	RTT            time.Duration // Total exchange time (serialize+write+read+deserialize)
+	NetworkRTT     time.Duration // Network round-trip from header exchange timing
+	RecordsSent    int           // Number of records we sent
+	RecordsApplied int           // Number of records applied from peer
+	SeenNodeIDs    []string      // All unique NodeIDs received (for liveness tracking)
+	PeerMeta       *ExchangeMeta // metadata from the peer's exchange
+}

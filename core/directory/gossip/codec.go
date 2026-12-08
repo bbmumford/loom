@@ -7,6 +7,7 @@ package gossip
 import (
 	"errors"
 	"fmt"
+	sg "github.com/bbmumford/swarm/gossip"
 	"log"
 	"strings"
 	"sync/atomic"
@@ -134,7 +135,7 @@ func marshalEnvelope(p Profile, meta *ExchangeMeta, records []lad.Record) ([]byt
 	}
 
 	// Each record is individually proto-marshalled as opaque bytes.
-	// This keeps the envelope payload-agnostic (Whisper extraction requirement).
+	// This keeps the envelope payload-agnostic: the exchange driver never parses a record.
 	//
 	// The body stays inside maxGossipPayload, which the reader refuses past: the
 	// records that do not fit wait for a later exchange, where the cache fingerprints
@@ -292,7 +293,7 @@ func metaToProto(m *ExchangeMeta) *gossippb.ExchangeMeta {
 		for _, entry := range m.PEXEntries {
 			// Guard zero-time SignedAt — time.Time{}.Unix() returns
 			// -62135596800 (year 1 BC) which survives the wire and
-			// is interpreted by IsStalePEXEntry as a 2000-year-old
+			// is interpreted by IsStalesg.PEXEntry as a 2000-year-old
 			// entry, filtering it forever. Mirrors the DeletedAtUnix
 			// zero-check pattern.
 			var ts int64
@@ -347,7 +348,7 @@ func protoToMeta(pb *gossippb.ExchangeMeta) *ExchangeMeta {
 			if entry.TimestampUnix != 0 {
 				signedAt = time.Unix(entry.TimestampUnix, 0)
 			}
-			m.PEXEntries = append(m.PEXEntries, PEXEntry{
+			m.PEXEntries = append(m.PEXEntries, sg.PEXEntry{
 				NodeID:    entry.NodeId,
 				Addresses: entry.Addresses,
 				SignedAt:  signedAt,

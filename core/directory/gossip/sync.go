@@ -9,19 +9,17 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	sg "github.com/bbmumford/swarm/gossip"
 	"io"
 	"log"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
-	"github.com/bbmumford/whisper"
 )
-
-// GossipResult, ExchangeMeta, and other gossip types are defined in
-// github.com/bbmumford/whisper and re-exported via whisper_types.go.
 
 // maxGossipPayload caps the size of a single gossip frame's body (960 KiB). With 11
 // nodes, typical exchanges are 15-50KB, and the cap catches corrupted length headers
@@ -236,7 +234,7 @@ func GossipOverConn(ctx context.Context, conn net.Conn, c *cache.DirectoryCache,
 	}
 }
 
-// escalateBucketDigest runs one G2B bucketed-digest round on conn AFTER a G1
+// escalateBucketDigest runs one GB bucketed-digest round on conn AFTER a G1
 // exchange whose piggybacked cache fingerprints still disagree. It sends this
 // node's per-bucket XOR digest at rp.Buckets buckets; the responder digests its
 // own cache at the count the request carries, records which buckets diverge,
@@ -248,14 +246,14 @@ func GossipOverConn(ctx context.Context, conn net.Conn, c *cache.DirectoryCache,
 // stale-watermark divergence would otherwise force.
 //
 // rp is the session's negotiated gossip.reconcile profile. Both peers chose it
-// in the handshake, so the responder's G2B handler is registered and admits
-// any count in [rp.MinBuckets, rp.MaxBuckets] (whisper.WithDigestBucketBounds,
+// in the handshake, so the responder's GB handler is registered and admits
+// any count in [rp.MinBuckets, rp.MaxBuckets] (WithDigestBucketBounds,
 // set by runGossipResponderLoop); the responder digesting at the requester's
 // count, rather than at a count of its own, is what makes the two vectors
 // compare one bucket partition. A count rp does not admit is refused before
 // anything is written, and a reply at any count other than the one sent is
-// refused (whisper.ReadBucketDigestBodyIn with both bounds at rp.Buckets),
-// each with a *whisper.DigestBucketCountError. The reply is drained even
+// refused (sg.ReadBucketDigestBodyIn with both bounds at rp.Buckets),
+// each with a *sg.DigestBucketCountError. The reply is drained even
 // though this escalation does not diff it locally — leaving an unread frame
 // would desync the scoped follow-up.
 //
@@ -267,9 +265,9 @@ func GossipOverConn(ctx context.Context, conn net.Conn, c *cache.DirectoryCache,
 func escalateBucketDigest(conn net.Conn, c *cache.DirectoryCache, rp ReconcileProfile) error {
 	n := rp.Buckets
 	if n == 0 || n < rp.MinBuckets || n > rp.MaxBuckets || n > 256 {
-		return &whisper.DigestBucketCountError{Count: int(n), Min: int(rp.MinBuckets), Max: int(rp.MaxBuckets)}
+		return &sg.DigestBucketCountError{Count: int(n), Min: int(rp.MinBuckets), Max: int(rp.MaxBuckets)}
 	}
-	if err := whisper.WriteBucketDigest(conn, c.BucketDigest(n), 0); err != nil {
+	if err := sg.WriteBucketDigest(conn, c.BucketDigest(n), 0); err != nil {
 		return fmt.Errorf("write bucket digest: %w", err)
 	}
 
@@ -277,10 +275,10 @@ func escalateBucketDigest(conn net.Conn, c *cache.DirectoryCache, rp ReconcilePr
 	if _, err := io.ReadFull(conn, magic[:]); err != nil {
 		return fmt.Errorf("read digest reply magic: %w", err)
 	}
-	if got := binary.BigEndian.Uint16(magic[:]); got != whisper.DigestBucketMagic {
-		return fmt.Errorf("expected digest magic 0x%04X, got 0x%04X", whisper.DigestBucketMagic, got)
+	if got := binary.BigEndian.Uint16(magic[:]); got != sg.DigestBucketMagic {
+		return fmt.Errorf("expected digest magic 0x%04X, got 0x%04X", sg.DigestBucketMagic, got)
 	}
-	if _, _, err := whisper.ReadBucketDigestBodyIn(conn, int(n), int(n)); err != nil {
+	if _, _, err := sg.ReadBucketDigestBodyIn(conn, int(n), int(n)); err != nil {
 		return fmt.Errorf("read digest reply body: %w", err)
 	}
 	return nil
@@ -298,7 +296,7 @@ type RTTProvider interface {
 }
 
 // runGossipLoopInternal is the initiator-side gossip loop. conn carries the
-// stream-0 frames (G1 exchange, GB bucket digest, G3 rumor, G5 rumor ACK);
+// stream-0 frames (G1 exchange, GB bucket digest);
 // reconcileConn is the dedicated wire used for G4 set-difference
 // reconciliation and G6 snapshot frames. Both must be non-nil: multiplexing
 // both on one stream lets abandoned-G4-read bytes corrupt G1's read path. p is
@@ -318,7 +316,6 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 	}
 
 	// deltaExchange performs one gossip exchange using delta sync when available.
-	// Sends a G2 digest probe first — if caches match, skips the full G1 exchange.
 	deltaExchange := func(label string) (GossipResult, error) {
 		var meta *ExchangeMeta
 		if getMeta != nil {
@@ -342,7 +339,7 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 		// Digest optimization: piggyback our cache fingerprint in ExchangeMeta.
 		// The responder compares fingerprints after the exchange. If they match
 		// AFTER applying records, the next exchange can be skipped (delta watermark
-		// is current). This avoids a separate G2 round-trip which deadlocks on
+		// is current). This avoids a separate digest round-trip, which deadlocks on
 		// Aether streams (scheduler doesn't flush before the read blocks).
 		if meta == nil {
 			meta = &ExchangeMeta{}
@@ -372,21 +369,21 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 		// fresh redeploys.
 		//
 		// Falls back to G1 when:
-		//   - No reconcile driver registered (ReconcileDriver() is nil until a host calls SetReconcileDriver)
+		//   - No reconcile driver registered (SharedReconcileDriver() is nil until a host calls SetReconcileDriver)
 		//   - peerNodeID is empty (no per-peer state to track)
 		//   - G4 round itself errors at the wire layer
 		//
 		// G4 frames travel on reconcileConn (streams.StreamReconcile), never on
 		// the G1 stream; a G4 round that errors falls back to G1 as listed above.
 		if since.IsZero() && peerNodeID != "" {
-			if rd := ReconcileDriver(); rd != nil {
+			if rd := SharedReconcileDriver(); rd != nil {
 				// G4 always rides the dedicated reconcile
 				// stream — that's the whole point of the
 				// stream split. The magic-byte dispatcher in
 				// the engine routes G4 frames on the responder
 				// side; the initiator writes/reads them here
 				// on reconcileConn directly via the driver.
-				rd.RegisterPeer(&whisper.ReconcilePeer{NodeID: peerNodeID, Conn: reconcileConn})
+				rd.RegisterPeer(&ReconcilePeer{NodeID: peerNodeID, Conn: reconcileConn})
 				roundStart := time.Now()
 				applied, sent, rerr := rd.RunInitiatorRound(peerNodeID, 15*time.Second)
 				if rerr == nil {
@@ -468,7 +465,7 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 			return res, err
 		}
 
-		// G2B bucketed-digest escalation. When the piggybacked cache
+		// GB bucketed-digest escalation. When the piggybacked cache
 		// fingerprints still disagree after the G1 exchange, run one compact
 		// digest round so the responder records the diverging buckets, then
 		// re-exchange: the responder now serves only those buckets' records
@@ -487,18 +484,18 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 				// Write's net.ErrClosed ends this loop, so the session's gossip loop
 				// opens a new stream with clean state.
 				_ = conn.Close()
-				return res, fmt.Errorf("gossip: G2B escalation to %s: %w", peerNodeID, escErr)
+				return res, fmt.Errorf("gossip: GB escalation to %s: %w", peerNodeID, escErr)
 			}
 			scoped, scErr := GossipOverConn(ctx, conn, c, p, meta, since)
 			if scErr != nil {
-				return res, fmt.Errorf("gossip: G2B scoped follow-up to %s: %w", peerNodeID, scErr)
+				return res, fmt.Errorf("gossip: GB scoped follow-up to %s: %w", peerNodeID, scErr)
 			}
 			res.RecordsApplied += scoped.RecordsApplied
 			res.RecordsSent += scoped.RecordsSent
 			if scoped.PeerMeta != nil {
 				res.PeerMeta = scoped.PeerMeta
 			}
-			dbgGossip.Printf("%s (G2B): scoped follow-up applied=%d sent=%d", label, scoped.RecordsApplied, scoped.RecordsSent)
+			dbgGossip.Printf("%s (GB): scoped follow-up applied=%d sent=%d", label, scoped.RecordsApplied, scoped.RecordsSent)
 		}
 
 		// Process peer's backpressure signal to drive sender-side backoff
@@ -620,10 +617,9 @@ func runGossipLoopInternal(ctx context.Context, conn net.Conn, reconcileConn net
 // they deadlock — each writes and waits for a response the other never sends
 // because it's also waiting.
 //
-// Two whisper engines run in parallel:
-//   - Gossip engine on conn — handles G1 (record exchange), G2 (digest probe)
-//     and GB (bucket digest). It holds no rumor pusher, so whisper registers
-//     no G3 (rumor) or G5 (rumor ACK) handler on it.
+// Two engines run in parallel:
+//   - Gossip engine on conn — handles G1 (record exchange) and GB (bucket
+//     digest).
 //   - Reconcile engine on reconcileConn — handles G4 (set-difference
 //     reconcile) and G6 (snapshot).
 //
@@ -637,73 +633,46 @@ func runGossipResponderLoop(ctx context.Context, conn net.Conn, reconcileConn ne
 
 	dbgGossip.Printf("Gossip responder started: peerNodeID=%s, connType=%T", peerNodeID, conn)
 
-	// Gossip engine: G1 (record exchange) + G2 (digest probe) + GB
-	// (bucket digest). Reconcile/snapshot drivers are NOT attached here —
-	// they belong on the reconcile engine below so G4/G6 frames are only ever read
-	// from the reconcile stream. No rumor pump (G3) is attached:
-	// receivers subscribe to no RumorPusher and carry no reach-freshness
-	// payload path.
-	gossipEngine := whisper.NewEngine(
-		whisper.WithDelta(dt),
-		whisper.WithFirstFrameGrace(500*time.Millisecond),
-		whisper.WithFatalErrorClassifier(isFatalGossipError),
-		whisper.WithRumorApplyFn(ladRumorApplyFn(c, nil)),
-		whisper.WithRumorDedupKeyFunc(ladRumorDedupKey),
-		whisper.WithG1Store(newLADStateStore(c)),
-		whisper.WithG1Codec(newLADG1Codec(p)),
-		whisper.WithDigestBucketBounds(p.Reconcile.MinBuckets, p.Reconcile.MaxBuckets),
-		whisper.WithG1ExchangeObserver(func(res whisper.GossipResult, _ string) {
+	// Gossip engine: G1 (record exchange) + GB (bucket digest).
+	// Reconcile/snapshot drivers are NOT attached here — they belong on the
+	// reconcile engine below so G4/G6 frames are only ever read from the
+	// reconcile stream.
+	gossipEngine := NewEngine(
+		WithDelta(dt),
+		WithFirstFrameGrace(500*time.Millisecond),
+		WithFatalErrorClassifier(isFatalGossipError),
+		WithG1Store(newLADStateStore(c)),
+		WithG1Codec(newLADG1Codec(p)),
+		WithDigestBucketBounds(p.Reconcile.MinBuckets, p.Reconcile.MaxBuckets),
+		WithG1ExchangeObserver(func(res GossipResult, _ string) {
 			if onExchange != nil {
 				onExchange(res)
 			}
 		}),
-		whisper.WithMetaProvider(getMeta),
-		whisper.WithSeenIDTracking(true),
-		whisper.WithBufferPool(&gossipBufPool),
-		whisper.WithMaxPayloadSize(maxGossipPayload),
-		whisper.WithExchangeDeadline(30*time.Second),
+		WithMetaProvider(getMeta),
+		WithSeenIDTracking(true),
+		WithBufferPool(&gossipBufPool),
+		WithMaxPayloadSize(maxGossipPayload),
+		WithExchangeDeadline(30*time.Second),
 	)
 
-	// Subscribe to EventDigestMatch so the peer's watermark gets
-	// updated on every G2 hit — same behaviour as the hand-rolled
-	// loop's `dt.UpdateWatermark(peerNodeID, time.Now())` branch.
-	events := make(chan whisper.GossipEvent, 16)
-	gossipEngine.SubscribeEvents(events)
-	watermarkCtx, watermarkCancel := context.WithCancel(ctx)
-	defer watermarkCancel()
-	go func() {
-		for {
-			select {
-			case <-watermarkCtx.Done():
-				return
-			case ev, ok := <-events:
-				if !ok {
-					return
-				}
-				if ev.Kind == whisper.EventDigestMatch && dt != nil && ev.PeerNodeID != "" {
-					dt.UpdateWatermark(ev.PeerNodeID, time.Now())
-				}
-			}
-		}
-	}()
-
 	// Reconcile engine: G4 (set-difference reconcile) + G6 (snapshot)
-	// only. No G1 store/codec, no rumor handlers — the initiator only ever
+	// only. No G1 store/codec — the initiator only ever
 	// writes G4/G6 magics here, and any other magic on this stream
 	// is a protocol error the engine will surface as "unknown frame
 	// magic" rather than silently dispatch onto the wrong handler.
-	rcOpts := []whisper.EngineOption{
-		whisper.WithFirstFrameGrace(500 * time.Millisecond),
-		whisper.WithFatalErrorClassifier(isFatalGossipError),
-		whisper.WithMaxPayloadSize(maxGossipPayload),
+	rcOpts := []EngineOption{
+		WithFirstFrameGrace(500 * time.Millisecond),
+		WithFatalErrorClassifier(isFatalGossipError),
+		WithMaxPayloadSize(maxGossipPayload),
 	}
-	if rd := ReconcileDriver(); rd != nil {
-		rcOpts = append(rcOpts, whisper.WithReconcile(rd))
+	if rd := SharedReconcileDriver(); rd != nil {
+		rcOpts = append(rcOpts, WithReconcile(rd))
 	}
-	if sd := SnapshotDriver(); sd != nil {
-		rcOpts = append(rcOpts, whisper.WithSnapshot(sd))
+	if sd := SharedSnapshotDriver(); sd != nil {
+		rcOpts = append(rcOpts, WithSnapshot(sd))
 	}
-	reconcileEngine := whisper.NewEngine(rcOpts...)
+	reconcileEngine := NewEngine(rcOpts...)
 
 	// Each engine ending ends the other, so this function returns and the session's
 	// gossip loop can reopen whichever stream ended. A read blocked on a conn ends
@@ -744,10 +713,20 @@ func runGossipResponderLoop(ctx context.Context, conn net.Conn, reconcileConn ne
 	dbgGossip.Printf("Gossip responder exiting (peerNodeID=%s)", peerNodeID)
 }
 
-// Synchronizer continuously applies ledger records to a directory cache.
+// Synchronizer continuously applies ledger records to a directory cache,
+// and hands each record the cache accepts to the directory push when one is
+// set.
 type Synchronizer struct {
 	ledger lad.Ledger
 	cache  *cache.DirectoryCache
+	push   atomic.Pointer[DirectoryPush]
+}
+
+// SetDirectoryPush makes the Synchronizer hand every record the cache
+// accepts from the ledger to p, which broadcasts the ones this node
+// authored. nil stops the hand-off.
+func (s *Synchronizer) SetDirectoryPush(p *DirectoryPush) {
+	s.push.Store(p)
 }
 
 // NewSynchronizer wires a ledger and cache together.
@@ -838,7 +817,14 @@ func (s *Synchronizer) syncOnce(ctx context.Context, from lad.CausalWatermark, t
 				}
 				return nil, nil
 			}
-			_ = s.cache.Apply(rec)
+			if err := s.cache.Apply(rec); err != nil {
+				continue
+			}
+			if p := s.push.Load(); p != nil {
+				if err := p.Push(rec); err != nil {
+					dbgGossip.Printf("directory push of %s/%s: %v", rec.Topic, rec.NodeID, err)
+				}
+			}
 		case <-ctx.Done():
 			return ctx.Err(), nil
 		}

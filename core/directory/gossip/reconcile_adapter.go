@@ -11,12 +11,11 @@ import (
 
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/ledger/cache"
-	"github.com/bbmumford/whisper"
-	"github.com/bbmumford/whisper/iblt"
+	"github.com/bbmumford/swarm/iblt"
 	"google.golang.org/protobuf/proto"
 )
 
-// ladReconcileCodec implements whisper.ReconcileCodec on top of the
+// ladReconcileCodec implements ReconcileCodec on top of the
 // LAD record envelope. Tables, replies, and requests serialise with
 // a compact length-prefixed format — no protobuf round-trip cost on
 // the hot reconciliation path.
@@ -32,13 +31,13 @@ import (
 type ladReconcileCodec struct{}
 
 // NewLADReconcileCodec returns a codec usable with
-// whisper.NewReconcileDriver. Stateless; one instance per process.
-func NewLADReconcileCodec() whisper.ReconcileCodec { return &ladReconcileCodec{} }
+// NewReconcileDriver. Stateless; one instance per process.
+func NewLADReconcileCodec() ReconcileCodec { return &ladReconcileCodec{} }
 
 const reconcileCellSize = 16 + 8 + 4 // 28 bytes per cell
 
 // EncodeTable serialises an IBLT to wire bytes.
-func (c *ladReconcileCodec) EncodeTable(t *iblt.IBLT, mode whisper.ReconcileMode) ([]byte, error) {
+func (c *ladReconcileCodec) EncodeTable(t *iblt.IBLT, mode ReconcileMode) ([]byte, error) {
 	cells := t.Cells()
 	header := 4 + 8 + 4 + 1 // k uint32 + seed uint64 + cell_count uint32 + mode byte
 	out := make([]byte, header+len(cells)*reconcileCellSize)
@@ -61,14 +60,14 @@ func (c *ladReconcileCodec) EncodeTable(t *iblt.IBLT, mode whisper.ReconcileMode
 // DecodeTable deserialises an IBLT from wire bytes. The mode byte
 // follows the cell-count so a future wire-format extension can
 // negotiate without breaking the table layout.
-func (c *ladReconcileCodec) DecodeTable(body []byte) (*iblt.IBLT, whisper.ReconcileMode, error) {
+func (c *ladReconcileCodec) DecodeTable(body []byte) (*iblt.IBLT, ReconcileMode, error) {
 	if len(body) < 17 {
 		return nil, 0, fmt.Errorf("reconcile: short table header")
 	}
 	k := binary.BigEndian.Uint32(body[0:4])
 	seed := binary.BigEndian.Uint64(body[4:12])
 	count := binary.BigEndian.Uint32(body[12:16])
-	mode := whisper.ReconcileMode(body[16])
+	mode := ReconcileMode(body[16])
 	if uint64(len(body)) < uint64(17)+uint64(count)*reconcileCellSize {
 		return nil, 0, fmt.Errorf("reconcile: truncated cell stream")
 	}
@@ -185,7 +184,7 @@ func (c *ladReconcileCodec) DecodeRequest(body []byte) ([]iblt.Key, error) {
 	return out, nil
 }
 
-// ladReconcileStore implements whisper.ReconcileStore on top of the
+// ladReconcileStore implements ReconcileStore on top of the
 // DirectoryCache. Records are keyed by ledger.ContentHash truncated
 // to 16 bytes (matches iblt.Key); FetchByID looks up records via
 // the cache's internal map; Apply hands records to the cache's
@@ -203,7 +202,7 @@ type ladReconcileStore struct {
 // re-implementing.
 func NewLADReconcileStore(c *cache.DirectoryCache,
 	encode func(lad.Record) ([]byte, error),
-	decode func([]byte) (lad.Record, error)) whisper.ReconcileStore {
+	decode func([]byte) (lad.Record, error)) ReconcileStore {
 	return &ladReconcileStore{cache: c, encodeRec: encode, decodeRec: decode}
 }
 
@@ -211,7 +210,7 @@ func NewLADReconcileStore(c *cache.DirectoryCache,
 // codec (recordToProto / protoToRecord) into a ReconcileStore. Most
 // consumers should use this — the explicit-codec form is for tests
 // and migrations.
-func NewDefaultLADReconcileStore(c *cache.DirectoryCache) whisper.ReconcileStore {
+func NewDefaultLADReconcileStore(c *cache.DirectoryCache) ReconcileStore {
 	return &ladReconcileStore{
 		cache:     c,
 		encodeRec: encodeRecord,

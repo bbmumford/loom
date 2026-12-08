@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"fmt"
+	"github.com/bbmumford/loom/core/directory/gossip"
 	"log"
 	"path/filepath"
 	"sync"
@@ -284,6 +285,24 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 		return nil, err
 	}
 	log.Printf("[SWARM] InitSwarm: AddressTable subscribed to fleet.peer")
+
+	// Directory push: each directory record this node authors goes out on
+	// gossip.DirectoryTopic along swarm's eager tree as the Synchronizer
+	// applies it, and the records peers broadcast there apply through the
+	// cache's ACL. It is the directory's only push, so a swarm node that
+	// cannot broadcast refuses InitSwarm.
+	if rt.syncer != nil && rt.cache != nil {
+		dn, ok := node.(gossip.DirectoryNode)
+		if !ok {
+			return nil, fmt.Errorf("swarm node %T cannot broadcast %s", node, gossip.DirectoryTopic)
+		}
+		push, err := gossip.NewDirectoryPush(dn, rt.cache)
+		if err != nil {
+			return nil, err
+		}
+		rt.syncer.SetDirectoryPush(push)
+		log.Printf("[SWARM] InitSwarm: directory push subscribed to %s", gossip.DirectoryTopic)
+	}
 
 	publisher := NewPeerPublisher(node, rt, reg)
 	log.Printf("[SWARM] InitSwarm: PeerPublisher constructed (registry=%v)", reg != nil)

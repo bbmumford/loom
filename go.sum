@@ -35,8 +35,8 @@ github.com/bbmumford/reach v0.1.0 h1:vidccN/FnS3LkHeDGI48QkzI/IC3kJYPB+53MPTxgCc
 github.com/bbmumford/reach v0.1.0/go.mod h1:682SagDXCXmoN3vVutwDLLUGyvPbsyfl3TmCYntkopk=
 github.com/bbmumford/route v0.1.0 h1:2sdQodaTDnagbCdDRLiD6YWjqhInVml3iAujDO9PZAY=
 github.com/bbmumford/route v0.1.0/go.mod h1:nHzeRgNtRqliH/afDIhzIdiX7Xm3Ms4bT3S3GGCA4fs=
-github.com/bbmumford/swarm v0.5.0 h1:ZA755Ah5ucxaRgT0/vRaNdxOWyxWQnRcgVOU0iNcFJM=
-github.com/bbmumford/swarm v0.5.0/go.mod h1:bLytth92+lgfD7ujtKdCUHHFB06c3V9qGyQfjAgIlgw=
+github.com/bbmumford/swarm v0.6.0 h1:y/HhO/LU9YF9XiF8Hdsf3wEZ+4eF0d+IuYrXS1zJX00=
+github.com/bbmumford/swarm v0.6.0/go.mod h1:+Soa+UyB0hanlSGWi03Ey8NHnUwSCQnRenrGYuuZnYQ=
 github.com/bbmumford/tursoraft v0.1.0 h1:3kZXI7ZNNf0IE+jIMNKb8US/k9H7kU1Yz1I02tFUNec=
 github.com/bbmumford/tursoraft v0.1.0/go.mod h1:IezGXV6JQ7N4Z4K42lM+I9itiIJ00f3qPNdTphPCiG8=
 github.com/bbmumford/weft v0.2.0 h1:u5iBeZb6//DI/MT3DkFEyYM5zUTy/PwyZIzPOs1gXcY=
