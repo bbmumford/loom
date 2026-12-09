@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/bbmumford/loom/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* Gateway.Enqueue is removed (use EnqueueAuthorized), and FilePeerStore.StartPeriodicSave is removed (the Runtime saves its peer store periodically itself).
+* the responder no longer answers the G2 single-value digest probe or the G3 rumor and G5 rumor-ACK frames, and the engine has no topic registry, Publish, Query or Subscribe, no rate limiter and no Stats. A directory record's push is the lad.directory broadcast, so a node of this version and one of an earlier version exchange records only by G1, GB, G4 and G6.
+
+### Features
+
+* the directory's exchange driver lives in core/directory/gossip over swarm's frame codecs, and its push is a swarm broadcast ([72d2352](https://github.com/bbmumford/loom/commit/72d23528929f9ba70fce0af0dc8b8dffe421ad65))
+
+
+### Code Refactoring
+
+* EnqueueAuthorized is the gateway's one entry, StartPeriodicSave and the dead QUIC fallback go ([f433d0e](https://github.com/bbmumford/loom/commit/f433d0e263f6ba211d2f8a0bf02de378a02de990))
+
 ## [0.2.0](https://github.com/bbmumford/loom/compare/v0.1.0...v0.2.0) (2026-12-07)
 
 
