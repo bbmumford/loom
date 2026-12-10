@@ -127,13 +127,18 @@ func TestConcurrentMergesEachReturnADistinctStamp(t *testing.T) {
 // ─── PartitionDetector.LogStatus ─────────────────────────────────────────
 
 // captureDebug redirects the debug logger to a buffer for the duration of a
-// test and restores stderr afterwards. debug.Configure is process-global, so
-// tests using it must not run in parallel with each other.
+// test with every namespace on, and restores stderr and the DEBUG list
+// afterwards. argus's writer and tag list are process-global, so tests using
+// it must not run in parallel with each other.
 func captureDebug(t *testing.T) *syncBuffer {
 	t.Helper()
 	buf := &syncBuffer{}
-	debug.Configure(true, buf)
-	t.Cleanup(func() { debug.Configure(false, os.Stderr) })
+	debug.SetOutput(buf)
+	debug.SetTags([]string{"*"})
+	t.Cleanup(func() {
+		debug.SetTags(nil)
+		debug.SetOutput(os.Stderr)
+	})
 	return buf
 }
 

@@ -51,11 +51,11 @@ func (c *Capture) Reset() {
 func On(t testing.TB, tags ...string) *Capture {
 	t.Helper()
 	c := &Capture{}
-	argus.Configure(false, c)
+	argus.SetOutput(c)
 	argus.SetTags(tags)
 	t.Cleanup(func() {
 		argus.SetTags(nil)
-		argus.Configure(false, os.Stderr)
+		argus.SetOutput(os.Stderr)
 	})
 	return c
 }
