@@ -10,6 +10,7 @@ import (
 	"github.com/bbmumford/loom/node/handlers"
 	sharedDispatch "github.com/bbmumford/loom/pkg/dispatch"
 	"github.com/bbmumford/loom/pkg/rpc/effect"
+	"github.com/bbmumford/loom/pkg/rpc/risk"
 	"github.com/bbmumford/loom/pkg/rpc/scope"
 )
 
@@ -85,6 +86,20 @@ const (
 	EffectUnsafe     = effect.Unsafe
 	EffectIdempotent = effect.Idempotent
 	EffectReadOnly   = effect.ReadOnly
+)
+
+// RiskClass is the risk class a Handler declares in its Risk field: package
+// risk's Class under this package's name, so a declaration names the type and
+// its values without a second import.
+type RiskClass = risk.Class
+
+// The risk classes a Handler declares in its Risk field: package risk's values
+// under this package's names.
+const (
+	RiskRead        = risk.Read
+	RiskInternal    = risk.Internal
+	RiskExternal    = risk.External
+	RiskDestructive = risk.Destructive
 )
 
 // OperationClass is the class a Handler declares for its transport
@@ -207,6 +222,7 @@ type Handler struct {
 	Tags             []string                // Classification: "status", "write", "feature:policy.full"
 	OpClass          OperationClass          // declared operation class (zero value: OpStandard); loom does not read it, a caller forwards a class as the opClass hint via dispatch.WithOpClass
 	Effect           effect.Class            // what a second execution does (zero value: effect.Unsafe); dispatch sends only an effect.Class.Repeatable operation down more than one route or again after an unknown outcome
+	Risk             risk.Class              // what running it does beyond the platform's own state, read from its handler (zero value: risk.Undeclared); an AI tool surface reads it to choose how far to trust a call
 	WebhookSignature *WebhookSignatureConfig // optional: declare this handler is a webhook-class receiver; the registry runs signature verification pre-dispatch
 	Exposure         Exposure                // where the operation is reached from (zero value: ExposureMeshAndHTTP); ExposureMeshOnly keeps every HTTP surface from mounting or dispatching it
 	Routes           []HTTPRoute             // more HTTP routes the operation is served on beside POST /rpc/<FQN> (HTTPRoute); none by default
