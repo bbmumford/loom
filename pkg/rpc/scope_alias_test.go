@@ -74,7 +74,7 @@ func TestScopeAlias_ProfileEnforceScopeParity(t *testing.T) {
 	// (no platform-partition axis) must be denied with ErrScopeDenied under the
 	// reference policy — mirroring what validateScope does on the
 	// handlers side with the same policy.
-	h := &Handler{Namespace: "app", Domain: "billing", Operation: "GetProfile", Scope: ScopePartition}
+	h := &Handler{Namespace: "app", Domain: "billing", Operation: "GetProfile", Risk: RiskRead, Scope: ScopePartition}
 	err := EnforceScope(t.Context(), h, refPolicy())
 	if err == nil {
 		t.Fatalf("EnforceScope(ScopePartition, empty ctx) unexpectedly passed — ScopePartition must require a partition")

@@ -40,6 +40,7 @@ func exportFixture(t *testing.T, n int) *Registry {
 	for i := 0; i < n; i++ {
 		if err := reg.Register(Handler{
 			Namespace: "test", Domain: "export", Operation: fmt.Sprintf("Op%d", i),
+			Risk: RiskRead,
 			Func: func(context.Context, proto.Message) (proto.Message, error) {
 				return &wrapperspb.StringValue{}, nil
 			},

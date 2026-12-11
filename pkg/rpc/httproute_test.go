@@ -19,6 +19,7 @@ import (
 func routed(op string, routes ...HTTPRoute) Handler {
 	return Handler{
 		Namespace: "test", Domain: "routes", Operation: op,
+		Risk:    RiskRead,
 		Func:    func(_ context.Context, req proto.Message) (proto.Message, error) { return req, nil },
 		Request: (*typepb.Field)(nil), Response: (*typepb.Field)(nil),
 		Scope: ScopeNone, Routes: routes,

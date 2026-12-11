@@ -65,7 +65,7 @@ func (p Policy) Verify(req *pb.VerifyBootstrapRequest) *pb.VerifyBootstrapRespon
 // handlers is the one list Register and Types both read.
 func handlers(p Policy) []rpc.Handler {
 	return []rpc.Handler{{
-		Namespace: "loom", Domain: "anchor", Operation: "VerifyBootstrap",
+		Namespace: "loom", Domain: "anchor", Operation: "VerifyBootstrap", Risk: rpc.RiskRead,
 		Func: rpc.Wrap(func(_ context.Context, req *pb.VerifyBootstrapRequest) (*pb.VerifyBootstrapResponse, error) {
 			return p.Verify(req), nil
 		}),

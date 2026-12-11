@@ -28,6 +28,7 @@ func TestLocalCallerRefusesAnUndeclaredClassBeforeTheHandler(t *testing.T) {
 		Namespace: "test",
 		Domain:    "local",
 		Operation: "Echo",
+		Risk:      RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			runs.Add(1)
 			return req, nil

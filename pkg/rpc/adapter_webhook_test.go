@@ -85,6 +85,7 @@ func exportedWebhookTarget(t *testing.T, cfg *WebhookSignatureConfig) (*handlers
 		Namespace: "test",
 		Domain:    "webhook",
 		Operation: "Receive",
+		Risk:      RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			*calls++
 			return req, nil
@@ -234,6 +235,7 @@ func clearFuncWhenAsked(t *testing.T) (*Registry, string, *webhookEvent, *int) {
 		Namespace: "test",
 		Domain:    "window",
 		Operation: "Receive",
+		Risk:      RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			*calls++
 			return req, nil

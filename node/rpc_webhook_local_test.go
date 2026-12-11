@@ -99,6 +99,7 @@ func TestAMeshWebhookRequestIsVerifiedBeforeTheHandlerRuns(t *testing.T) {
 	calls := 0
 	h := rpc.Handler{
 		Namespace: "test", Domain: "webhook", Operation: "Receive",
+		Risk: rpc.RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			calls++
 			return req, nil

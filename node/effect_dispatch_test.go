@@ -355,9 +355,9 @@ func TestEffectClassesRideThePeerRecordToTheRoleTable(t *testing.T) {
 	echo := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	reg := rpc.NewRegistry()
 	for _, h := range []rpc.Handler{
-		{Operation: "Read", Effect: rpc.EffectReadOnly},
-		{Operation: "Put", Effect: rpc.EffectIdempotent},
-		{Operation: "Send"},
+		{Operation: "Read", Effect: rpc.EffectReadOnly, Risk: rpc.RiskRead},
+		{Operation: "Put", Effect: rpc.EffectIdempotent, Risk: rpc.RiskInternal},
+		{Operation: "Send", Risk: rpc.RiskInternal},
 	} {
 		h.Namespace, h.Domain, h.Func, h.Scope = "test", "publish", echo, rpc.ScopeNone
 		h.Request, h.Response = (*wrapperspb.StringValue)(nil), (*wrapperspb.StringValue)(nil)

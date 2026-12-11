@@ -186,6 +186,7 @@ func TestDispatch_WebhookHook(t *testing.T) {
 		Namespace: "test",
 		Domain:    "wh",
 		Operation: "Recv",
+		Risk:      RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			handlerCalled = true
 			return req, nil

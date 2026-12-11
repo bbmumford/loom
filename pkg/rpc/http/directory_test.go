@@ -39,6 +39,7 @@ func dirTestHandler() rpc.Handler {
 		Namespace: "test",
 		Domain:    "rev080",
 		Operation: "Ping",
+		Risk:      rpc.RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},

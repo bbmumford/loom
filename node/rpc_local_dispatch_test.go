@@ -131,6 +131,7 @@ func TestAnExportedProxyIsNotClaimedLocallyAndTheExecutingOneIs(t *testing.T) {
 	echo := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	executing := rpc.Handler{
 		Namespace: "test", Domain: "localdispatch", Operation: "Runs",
+		Risk:     rpc.RiskRead,
 		Func:     echo,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),
@@ -140,6 +141,7 @@ func TestAnExportedProxyIsNotClaimedLocallyAndTheExecutingOneIs(t *testing.T) {
 	// registry with none even where its Types() supplied one.
 	proxied := rpc.Handler{
 		Namespace: "test", Domain: "elsewhere", Operation: "Runs",
+		Risk:     rpc.RiskRead,
 		Func:     echo,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),

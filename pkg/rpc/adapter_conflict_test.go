@@ -37,6 +37,7 @@ func TestTheShimCarriesAFuncsConflictAsConflict(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			shim := newRegistryShim(&Handler{
 				Namespace: "test", Domain: "conflict", Operation: "Op",
+				Risk: RiskRead,
 				Func: func(context.Context, proto.Message) (proto.Message, error) {
 					return nil, tc.answer
 				},

@@ -34,6 +34,7 @@ func TestAnUnprovedCallsClientAddressReachesTheNodeThatServesIt(t *testing.T) {
 	var seen atomic.Value
 	h := rpc.Handler{
 		Namespace: "test", Domain: "floor", Operation: "Run",
+		Risk: rpc.RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			seen.Store(dispatch.ClientAddress(ctx))
 			return req, nil

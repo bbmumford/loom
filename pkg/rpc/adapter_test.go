@@ -29,6 +29,7 @@ func TestRegistryShimImplementsTaskHandler(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -53,6 +54,7 @@ func TestRegistryShimForwardsTheRequirement(t *testing.T) {
 	capability := rpcscope.Capability("orbtr.ai:inference.dispatch")
 	declaring := newRegistryShim(&Handler{
 		Namespace: "orbtr.ai", Domain: "inference", Operation: "Dispatch",
+		Risk:        RiskRead,
 		Request:     (*wrapperspb.StringValue)(nil),
 		Response:    (*wrapperspb.StringValue)(nil),
 		Scope:       ScopeAllowlisted,
@@ -69,6 +71,7 @@ func TestRegistryShimForwardsTheRequirement(t *testing.T) {
 
 	plain := newRegistryShim(&Handler{
 		Namespace: "orbtr.ai", Domain: "inference", Operation: "Status",
+		Risk:     RiskRead,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),
 		Scope:    ScopeNone,
@@ -87,6 +90,7 @@ func TestRegistryShimExecuteRPCProtoPayload(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -128,6 +132,7 @@ func TestRegistryShimExecuteRPCJSONPayload(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -166,6 +171,7 @@ func TestRegistryShimExecuteTaskDelegates(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -212,19 +218,20 @@ func TestRegistryShimExecuteTaskDelegates(t *testing.T) {
 func TestExportCarriesOnlyHandlersWithAFunc(t *testing.T) {
 	echo := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	executing := Handler{
-		Namespace: "test", Domain: "export", Operation: "Run", Func: echo,
+		Namespace: "test", Domain: "export", Operation: "Run", Risk: RiskRead, Func: echo,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		Scope: ScopeNone,
 	}
 	registeredWithNoFunc := Handler{
 		Namespace: "test", Domain: "export", Operation: "NoFunc",
+		Risk:    RiskRead,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		Scope: ScopeNone,
 	}
 	// RegisterProxy strips Func, so a gateway's advertisement reaches the
 	// registry Func-less even though Types() supplied one.
 	proxied := Handler{
-		Namespace: "test", Domain: "remote", Operation: "Run", Func: echo,
+		Namespace: "test", Domain: "remote", Operation: "Run", Risk: RiskRead, Func: echo,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		Scope: ScopeNone,
 	}
@@ -261,6 +268,7 @@ func TestRegistryShimRefusesAHandlerWithNoFunc(t *testing.T) {
 		Namespace: "test",
 		Domain:    "shim",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -338,11 +346,11 @@ func TestAnExportedOperationServesItsStreamOrRefuses(t *testing.T) {
 	shim := newRegistryShim(&Handler{Stream: func(context.Context, handlers.MessageStream) error {
 		reached = true
 		return nil
-	}})
+	}, Risk: RiskInternal})
 	if err := shim.HandleStream(context.Background(), nil); err != nil || !reached {
 		t.Fatalf("HandleStream: %v, reached %v", err, reached)
 	}
-	if err := newRegistryShim(&Handler{}).HandleStream(context.Background(), nil); !errors.Is(err, handlers.ErrUnsupportedMode) {
+	if err := newRegistryShim(&Handler{Risk: RiskRead}).HandleStream(context.Background(), nil); !errors.Is(err, handlers.ErrUnsupportedMode) {
 		t.Fatalf("no Stream: %v, want ErrUnsupportedMode", err)
 	}
 }

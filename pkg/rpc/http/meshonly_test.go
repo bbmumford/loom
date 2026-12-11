@@ -48,6 +48,7 @@ func meshOnlyRegistry(t *testing.T, middleware *atomic.Int64, funcs *atomic.Int6
 	op := func(domain, operation string, exposure rpc.Exposure, local bool) rpc.Handler {
 		h := rpc.Handler{
 			Namespace: "test", Domain: domain, Operation: operation,
+			Risk:    rpc.RiskRead,
 			Request: (*structpb.Struct)(nil), Response: (*structpb.Struct)(nil),
 			Scope: rpc.ScopeNone, Middleware: []rpc.Middleware{count}, Exposure: exposure,
 		}

@@ -34,6 +34,7 @@ func declaredHandler(op string) Handler {
 		Namespace: "orbtr",
 		Domain:    "declared",
 		Operation: op,
+		Risk:      RiskRead,
 		Func: func(context.Context, proto.Message) (proto.Message, error) {
 			return &emptypb.Empty{}, nil
 		},

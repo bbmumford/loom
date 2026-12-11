@@ -62,6 +62,7 @@ func (st *boundStream) Send(ctx context.Context, data []byte) error {
 func answeringOp() rpc.Handler {
 	return rpc.Handler{
 		Namespace: "test", Domain: "principal", Operation: "Op",
+		Risk: rpc.RiskRead,
 		Func: func(context.Context, proto.Message) (proto.Message, error) {
 			return &structpb.Struct{}, nil
 		},

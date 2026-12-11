@@ -18,6 +18,7 @@ func TestRegistryBasics(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "identity",
 		Operation: "CreateUser",
+		Risk:      RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return &wrapperspb.StringValue{Value: "created"}, nil
 		},
@@ -77,6 +78,7 @@ func TestDispatch(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "test",
 		Operation: "Echo",
+		Risk:      RiskRead,
 		Scope:     ScopeNone,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil // echo
@@ -131,6 +133,7 @@ func TestMetadataFor(t *testing.T) {
 		Namespace: "hstles",
 		Domain:    "identity",
 		Operation: "CreateUser",
+		Risk:      RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			called = true
 			return req, nil
@@ -190,6 +193,7 @@ func TestStripFuncs(t *testing.T) {
 	src := []Handler{
 		{
 			Namespace: "hstles", Domain: "identity", Operation: "Op1",
+			Risk: RiskRead,
 			Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 				return req, nil
 			},
@@ -201,6 +205,7 @@ func TestStripFuncs(t *testing.T) {
 		},
 		{
 			Namespace: "hstles", Domain: "identity", Operation: "Op2",
+			Risk:  RiskRead,
 			Scope: ScopeWithinPartition,
 		},
 	}
@@ -234,6 +239,7 @@ func TestStripFuncs(t *testing.T) {
 func atomicH(op string) Handler {
 	return Handler{
 		Namespace: "hstles", Domain: "identity", Operation: op,
+		Risk:     RiskRead,
 		Scope:    ScopeNone,
 		Request:  (*emptypb.Empty)(nil),
 		Response: (*emptypb.Empty)(nil),

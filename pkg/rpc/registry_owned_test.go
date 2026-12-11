@@ -22,6 +22,7 @@ func ownedFixture(t *testing.T) (*Registry, string, *Handler) {
 	t.Helper()
 	in := &Handler{
 		Namespace: "test", Domain: "owned", Operation: "Op",
+		Risk: RiskRead,
 		Func: func(context.Context, proto.Message) (proto.Message, error) {
 			return &wrapperspb.StringValue{Value: "ran"}, nil
 		},

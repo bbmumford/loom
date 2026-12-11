@@ -50,7 +50,7 @@ func publishedAdvert(t *testing.T, ops ...advertOp) []byte {
 			tag = rpc.ScopeNone
 		}
 		if err := reg.Register(rpc.Handler{
-			Namespace: "orbtr", Domain: "audit", Operation: op.name, Func: echo,
+			Namespace: "orbtr", Domain: "audit", Operation: op.name, Risk: rpc.RiskRead, Func: echo,
 			Scope: tag, Requirement: op.req,
 			Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		}); err != nil {
@@ -327,7 +327,7 @@ func TestALiveDirectoryAnswersForHandlersThisNodeIngested(t *testing.T) {
 	reg := rpc.NewRegistry()
 	req := scope.Capability("orbtr:audit.write")
 	if err := reg.Register(rpc.Handler{
-		Namespace: "orbtr", Domain: "audit", Operation: "Write", Func: echo, Scope: rpc.ScopeNone, Requirement: &req,
+		Namespace: "orbtr", Domain: "audit", Operation: "Write", Risk: rpc.RiskRead, Func: echo, Scope: rpc.ScopeNone, Requirement: &req,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 	}); err != nil {
 		t.Fatal(err)
@@ -391,6 +391,7 @@ func TestALargeEndpointsRecordIsPublished(t *testing.T) {
 		if err := reg.Register(rpc.Handler{
 			Namespace: "orbtr", Domain: "probeprobeprobeprobe", Operation: fmt.Sprintf("Operation%04d", i),
 			Func: echo, Scope: rpc.ScopeNone, Requirement: &req, Effect: rpc.EffectReadOnly,
+			Risk:    rpc.RiskRead,
 			Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		}); err != nil {
 			t.Fatal(err)

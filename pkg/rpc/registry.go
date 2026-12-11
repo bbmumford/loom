@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -162,8 +163,14 @@ func ownedAll(list []*Handler) []*Handler {
 	return out
 }
 
-// prepareStored validates the handler's scope tag and Requirement arm, has the
-// installed DeclarationReader read the owned copy of h, checks the copy's HTTP
+// ErrNoDeclaredRisk is the refusal of a handler whose Risk names none of the four
+// classes: every operation declares what running it does beyond the platform's
+// own state, read from its handler, so an AI tool surface never guesses it from
+// the operation's name.
+var ErrNoDeclaredRisk = errors.New("rpc: the handler declares no risk class")
+
+// prepareStored validates the handler's scope tag, Requirement arm and risk
+// class, has the installed DeclarationReader read the owned copy of h, checks the copy's HTTP
 // routes (checkRoutes, which reads what the reader wrote), and returns its FQN,
 // role, and that copy as the stored Handler. It takes no lock and touches no map, so it
 // is the shared lock-free half of Register and the atomic batch core (RegisterAll
@@ -178,6 +185,9 @@ func (r *Registry) prepareStored(h Handler) (fqn, role string, stored *Handler, 
 	}
 	if h.Requirement != nil && h.Requirement.Kind == scope.ArmAnyCapability && !h.Requirement.Valid() {
 		return "", "", nil, fmt.Errorf("handler %s declares an any-capability Requirement naming no capability, or an empty one: it would admit nobody", h.FQN())
+	}
+	if !h.Risk.Declared() {
+		return "", "", nil, fmt.Errorf("handler %s: %w: declare Risk as RiskRead, RiskInternal, RiskExternal or RiskDestructive, read from what its handler does", h.FQN(), ErrNoDeclaredRisk)
 	}
 	stored = owned(&h)
 	if err := readDeclaration(stored); err != nil {

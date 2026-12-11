@@ -87,6 +87,7 @@ func served(t *testing.T, rt *Runtime, reg *rpc.Registry, domains ...string) {
 	for _, domain := range domains {
 		if err := reg.Register(rpc.Handler{
 			Namespace: "test", Domain: domain, Operation: "Op",
+			Risk: rpc.RiskRead,
 			Func: func(_ context.Context, req proto.Message) (proto.Message, error) {
 				return req, nil
 			},
@@ -182,6 +183,7 @@ func TestTheRecordListsWhatTheNodeDispatches(t *testing.T) {
 	reg := rpc.NewRegistry()
 	if err := reg.RegisterProxy([]rpc.Handler{{
 		Namespace: "test", Domain: "proxied", Operation: "Op",
+		Risk:    rpc.RiskRead,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil), Scope: rpc.ScopeNone,
 	}}); err != nil {
 		t.Fatalf("RegisterProxy: %v", err)

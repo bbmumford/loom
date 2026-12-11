@@ -27,6 +27,7 @@ func publisherTestRegistry(t *testing.T) (*rpc.Registry, string, []string) {
 	echo := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	executing := rpc.Handler{
 		Namespace: "test", Domain: "publish", Operation: "Runs",
+		Risk:     rpc.RiskRead,
 		Func:     echo,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),
@@ -34,6 +35,7 @@ func publisherTestRegistry(t *testing.T) (*rpc.Registry, string, []string) {
 	}
 	declared := rpc.Handler{
 		Namespace: "test", Domain: "publish", Operation: "Declared",
+		Risk:     rpc.RiskRead,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),
 		Scope:    rpc.ScopeNone,
@@ -42,6 +44,7 @@ func publisherTestRegistry(t *testing.T) (*rpc.Registry, string, []string) {
 	// although the Types()-shaped input carries one.
 	proxied := rpc.Handler{
 		Namespace: "test", Domain: "elsewhere", Operation: "Runs",
+		Risk:     rpc.RiskRead,
 		Func:     echo,
 		Request:  (*wrapperspb.StringValue)(nil),
 		Response: (*wrapperspb.StringValue)(nil),

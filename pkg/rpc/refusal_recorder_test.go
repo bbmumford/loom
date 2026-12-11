@@ -32,6 +32,7 @@ func withinPartitionHandler(calls *int) Handler {
 		Namespace: "test",
 		Domain:    "refusal",
 		Operation: "Read",
+		Risk:      RiskInternal,
 		Scope:     ScopeWithinPartition,
 		Request:   (*structpb.Struct)(nil),
 		Response:  (*structpb.Struct)(nil),

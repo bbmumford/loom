@@ -25,6 +25,7 @@ import (
 func echoRoutes(op string, req proto.Message, mw []rpc.Middleware, routes ...rpc.HTTPRoute) rpc.Handler {
 	return rpc.Handler{
 		Namespace: "test", Domain: "routes", Operation: op,
+		Risk:    rpc.RiskRead,
 		Func:    func(_ context.Context, in proto.Message) (proto.Message, error) { return in, nil },
 		Request: req, Response: req, Scope: rpc.ScopeNone,
 		Middleware: mw, Routes: routes,

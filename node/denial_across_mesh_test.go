@@ -45,6 +45,7 @@ var errHostRefused = fmt.Errorf("%w: host: the caller holds no grant for this op
 func deniedOp(scope rpc.ScopeTag, answer error) rpc.Handler {
 	return rpc.Handler{
 		Namespace: "test", Domain: "denial", Operation: "Op",
+		Risk: rpc.RiskRead,
 		Func: func(context.Context, proto.Message) (proto.Message, error) {
 			return nil, answer
 		},

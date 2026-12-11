@@ -18,6 +18,7 @@ import (
 func catalogueOp(namespace, domain, operation string) Handler {
 	return Handler{
 		Namespace: namespace, Domain: domain, Operation: operation,
+		Risk:    RiskRead,
 		Request: (*structpb.Struct)(nil), Response: (*structpb.Struct)(nil), Scope: ScopeNone,
 	}
 }

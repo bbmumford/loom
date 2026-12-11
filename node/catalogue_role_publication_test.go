@@ -22,10 +22,10 @@ import (
 func TestACatalogueOnlyDomainIsAPublishedRoleWithNoHandler(t *testing.T) {
 	run := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	reg := rpc.NewRegistry()
-	if err := reg.Register(rpc.Handler{Namespace: "test", Domain: "here", Operation: "Runs", Scope: rpc.ScopeNone, Func: run}); err != nil {
+	if err := reg.Register(rpc.Handler{Namespace: "test", Domain: "here", Operation: "Runs", Risk: rpc.RiskRead, Scope: rpc.ScopeNone, Func: run}); err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Catalogue().Declare([]rpc.Handler{{Namespace: "test", Domain: "elsewhere", Operation: "Runs", Scope: rpc.ScopeNone}}); err != nil {
+	if err := reg.Catalogue().Declare([]rpc.Handler{{Namespace: "test", Domain: "elsewhere", Operation: "Runs", Risk: rpc.RiskRead, Scope: rpc.ScopeNone}}); err != nil {
 		t.Fatalf("Declare: %v", err)
 	}
 	rt := newPeerPublicationTestRuntime(t)

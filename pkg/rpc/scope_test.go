@@ -97,7 +97,7 @@ func TestWithAuthenticatedScopeIdentity_FailsClosedOnInvalid(t *testing.T) {
 }
 
 func TestEnforceScope_None(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopeNone}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopeNone}
 	// ScopeNone admits even with a nil policy — it is the handler's explicit
 	// opt-out of enforcement.
 	if err := EnforceScope(context.Background(), h, nil); err != nil {
@@ -110,7 +110,7 @@ func TestEnforceScope_None(t *testing.T) {
 // handler is denied rather than silently admitted.
 func TestEnforceScope_NilPolicyDeniesNonNone(t *testing.T) {
 	for _, s := range []ScopeTag{ScopePartition, ScopeWithinPartition, ScopeSubject, ScopePartition, ScopeAllowlisted} {
-		h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: s}
+		h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: s}
 		ctx := WithAuthenticatedScopeIdentity(context.Background(), idAxes("orbtr", "acme", "u1"))
 		if err := EnforceScope(ctx, h, nil); !errors.Is(err, ErrScopeDenied) {
 			t.Fatalf("nil policy must deny scope %q, got %v", s, err)
@@ -121,7 +121,7 @@ func TestEnforceScope_NilPolicyDeniesNonNone(t *testing.T) {
 // TestEnforceScope_UnsetDenies is a fail-CLOSED proof: an undeclared (zero
 // value) scope is refused even when a permissive policy is installed.
 func TestEnforceScope_UnsetDenies(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: scope.ScopeUnset}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: scope.ScopeUnset}
 	allowAll := scope.PresencePolicyFunc(func(scope.ScopeTag, scope.AuthenticatedIdentity) (bool, string) {
 		return true, ""
 	})
@@ -148,7 +148,7 @@ func TestEnforceScope_Requirement_TwoArm(t *testing.T) {
 	bare := WithAuthenticatedScopeIdentity(context.Background(), scope.AuthenticatedIdentity{})
 
 	// ScopeTag is None, but the Requirement supersedes it and governs the verdict.
-	hNexus := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopeNone, Requirement: &nexus}
+	hNexus := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopeNone, Requirement: &nexus}
 
 	// A Requirement with no authorizer supplied fails closed.
 	if err := EnforceScope(resolved, hNexus, nil); !errors.Is(err, ErrScopeDenied) {
@@ -162,7 +162,7 @@ func TestEnforceScope_Requirement_TwoArm(t *testing.T) {
 		t.Fatalf("nexus arm must deny an unresolved identity, got %v", err)
 	}
 
-	hCap := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopeNone, Requirement: &capReq}
+	hCap := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopeNone, Requirement: &capReq}
 	if err := EnforceScope(resolved, hCap, nil, scope.NewPolicy(twoArmCapHolder{"orbtr.ai:platform.admin": true})); err != nil {
 		t.Fatalf("capability arm should admit the held cap: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestEnforceScope_Requirement_TwoArm(t *testing.T) {
 // TestEnforceScope_PolicyFalseDenies proves a policy that reports unsatisfied
 // denies, and the reason is surfaced in the wrapped error.
 func TestEnforceScope_PolicyFalseDenies(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopePartition}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopePartition}
 	deny := scope.PresencePolicyFunc(func(scope.ScopeTag, scope.AuthenticatedIdentity) (bool, string) {
 		return false, "policy-said-no"
 	})
@@ -194,7 +194,7 @@ func TestEnforceScope_PolicyFalseDenies(t *testing.T) {
 // that does not recognise it the policy's own deny is surfaced — the widened
 // admission never turns an unrecognised tag into a silent admit.
 func TestEnforceScope_OpaqueTagFailsClosed(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: scope.ScopeTag("partition")}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: scope.ScopeTag("partition")}
 	ctx := WithAuthenticatedScopeIdentity(context.Background(), idAxes("orbtr", "acme", "u1"))
 	// nil policy: loom cannot judge presence -> deny.
 	if err := EnforceScope(ctx, h, nil); !errors.Is(err, ErrScopeDenied) {
@@ -223,7 +223,7 @@ func contains(s, sub string) bool {
 }
 
 func TestEnforceScope_Platform(t *testing.T) {
-	h := &Handler{Namespace: "hstles", Domain: "identity", Operation: "Mint", Scope: ScopeAllowlisted}
+	h := &Handler{Namespace: "hstles", Domain: "identity", Operation: "Mint", Risk: RiskRead, Scope: ScopeAllowlisted}
 	policy := refPolicy("orbtr", "hstles")
 
 	// Caller without a partition — denied
@@ -245,7 +245,7 @@ func TestEnforceScope_Platform(t *testing.T) {
 }
 
 func TestEnforceScope_Partition(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopePartition}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopePartition}
 	policy := refPolicy()
 	if err := EnforceScope(context.Background(), h, policy); !errors.Is(err, ErrScopeDenied) {
 		t.Errorf("expected ErrScopeDenied for missing tenant, got %v", err)
@@ -257,7 +257,7 @@ func TestEnforceScope_Partition(t *testing.T) {
 }
 
 func TestEnforceScope_WithinPartition(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopeWithinPartition}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopeWithinPartition}
 	policy := refPolicy()
 
 	// Transport-pinned value only — denied for a missing within-transport value
@@ -292,7 +292,7 @@ func TestEnforceScope_WithinPartition(t *testing.T) {
 }
 
 func TestEnforceScope_User(t *testing.T) {
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: ScopeSubject}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: ScopeSubject}
 	policy := refPolicy()
 
 	ctx := WithAuthenticatedScopeIdentity(context.Background(), idAxes("orbtr", "", ""))
@@ -309,7 +309,7 @@ func TestEnforceScope_User(t *testing.T) {
 func TestEnforceScope_UnknownScope(t *testing.T) {
 	// An unrecognised tag is not ScopeNone and not ScopeUnset, so it reaches
 	// the policy, which reports it unsatisfied — denied.
-	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Scope: "bogus"}
+	h := &Handler{Namespace: "ns", Domain: "d", Operation: "Op", Risk: RiskRead, Scope: "bogus"}
 	if err := EnforceScope(context.Background(), h, refPolicy()); !errors.Is(err, ErrScopeDenied) {
 		t.Errorf("expected ErrScopeDenied for unknown scope, got %v", err)
 	}
@@ -337,6 +337,7 @@ func TestRegistryDispatch_UsesOnlyAuthenticatedScopeIdentity(t *testing.T) {
 		Namespace: "test",
 		Domain:    "scope",
 		Operation: "OrgRead",
+		Risk:      RiskInternal,
 		Scope:     ScopeWithinPartition,
 		Request:   (*structpb.Struct)(nil),
 		Response:  (*structpb.Struct)(nil),
@@ -386,6 +387,7 @@ func TestRegistryDispatch_NilPolicyFailsClosed(t *testing.T) {
 		Namespace: "test",
 		Domain:    "scope",
 		Operation: "TenantRead",
+		Risk:      RiskInternal,
 		Scope:     ScopePartition,
 		Request:   (*structpb.Struct)(nil),
 		Response:  (*structpb.Struct)(nil),
@@ -431,7 +433,7 @@ func TestExtractRole(t *testing.T) {
 func TestRegistry_RegisterCopiesSlices(t *testing.T) {
 	reg := NewRegistry()
 	tags := []string{"x"}
-	if err := reg.Register(Handler{Namespace: "n", Domain: "d", Operation: "P", Scope: ScopeNone, Tags: tags}); err != nil {
+	if err := reg.Register(Handler{Namespace: "n", Domain: "d", Operation: "P", Risk: RiskRead, Scope: ScopeNone, Tags: tags}); err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	// Mutate caller's slice — registry must not see it

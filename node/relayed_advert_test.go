@@ -148,7 +148,7 @@ func publishRelayTestOp(t *testing.T, rt *Runtime, op string) {
 	t.Helper()
 	reg := rpc.NewRegistry()
 	if err := reg.Register(rpc.Handler{
-		Namespace: "orbtr", Domain: "relaytest", Operation: op, Scope: rpc.ScopeNone,
+		Namespace: "orbtr", Domain: "relaytest", Operation: op, Risk: rpc.RiskRead, Scope: rpc.ScopeNone,
 		Request: (*wrapperspb.StringValue)(nil), Response: (*wrapperspb.StringValue)(nil),
 		Func: func(context.Context, proto.Message) (proto.Message, error) { return wrapperspb.String(op), nil },
 	}); err != nil {

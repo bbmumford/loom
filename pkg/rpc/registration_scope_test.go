@@ -58,6 +58,7 @@ func TestRegistryRejectsSentinelScopeBeforeMutation(t *testing.T) {
 				Namespace: "test",
 				Domain:    "scope",
 				Operation: "Rejected",
+				Risk:      RiskRead,
 				Scope:     tc.scope,
 			})
 			if err == nil {
@@ -87,6 +88,7 @@ func TestRegistryAcceptsOpaqueConsumerAxis(t *testing.T) {
 		Namespace: "test",
 		Domain:    "scope",
 		Operation: "OpaqueAxis",
+		Risk:      RiskRead,
 		Scope:     ScopeTag("partition"),
 	}
 	if err := reg.Register(h); err != nil {
@@ -107,6 +109,7 @@ func TestRegistryAcceptsExplicitScopeNone(t *testing.T) {
 		Namespace: "test",
 		Domain:    "scope",
 		Operation: "Public",
+		Risk:      RiskRead,
 		Scope:     ScopeNone,
 	}
 	if err := reg.Register(h); err != nil {
@@ -127,6 +130,7 @@ func TestRegistryExportPreservesExplicitScopeNone(t *testing.T) {
 		Namespace: "test",
 		Domain:    "scope",
 		Operation: "ExportedPublic",
+		Risk:      RiskRead,
 		// ExportToHandlerRegistry carries only a handler this node executes,
 		// so the scope under test reaches the target registry only with a Func.
 		Func:  func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil },

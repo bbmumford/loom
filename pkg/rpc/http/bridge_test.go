@@ -98,6 +98,7 @@ func stubHandler(scope rpc.ScopeTag) rpc.Handler {
 		Namespace: "test",
 		Domain:    "rev081",
 		Operation: "Op",
+		Risk:      rpc.RiskRead,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return req, nil
 		},
@@ -237,6 +238,7 @@ func TestExecuteProxy_NilPolicy_FailsClosed(t *testing.T) {
 			Namespace: "test",
 			Domain:    "rev081",
 			Operation: "Op",
+			Risk:      rpc.RiskRead,
 			Request:   (*structpb.Struct)(nil),
 			Response:  (*structpb.Struct)(nil),
 			Scope:     s,
@@ -264,6 +266,7 @@ func TestExecuteProxy_Policy_PlatformSatisfied_ReachesMesh(t *testing.T) {
 		Namespace: "test",
 		Domain:    "rev081",
 		Operation: "Op",
+		Risk:      rpc.RiskRead,
 		Request:   (*structpb.Struct)(nil),
 		Response:  (*structpb.Struct)(nil),
 		Scope:     rpc.ScopeAllowlisted,
@@ -290,6 +293,7 @@ func TestExecuteProxy_ScopePartition_Denied(t *testing.T) {
 		Namespace: "test",
 		Domain:    "rev081",
 		Operation: "Op",
+		Risk:      rpc.RiskRead,
 		Request:   (*structpb.Struct)(nil),
 		Response:  (*structpb.Struct)(nil),
 		Scope:     rpc.ScopePartition,
@@ -321,6 +325,7 @@ func TestExecuteLocal_WebhookSignature_MissingFields_4xx(t *testing.T) {
 		Namespace: "test",
 		Domain:    "rev081wh",
 		Operation: "Recv",
+		Risk:      rpc.RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			handlerCalled = true
 			return req, nil
@@ -392,6 +397,7 @@ func TestExecuteLocal_ScopeSubject_HandlerNeverRunsOnDenial(t *testing.T) {
 		Namespace: "test",
 		Domain:    "rev081",
 		Operation: "NoSide",
+		Risk:      rpc.RiskInternal,
 		Func: func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			called = true
 			return req, nil

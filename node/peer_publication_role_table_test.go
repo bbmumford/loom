@@ -34,9 +34,9 @@ func TestPublishRPCHandlersToLAD_RoleTableGolden(t *testing.T) {
 	run := func(ctx context.Context, req proto.Message) (proto.Message, error) { return req, nil }
 	reg := rpc.NewRegistry()
 	for _, handler := range []rpc.Handler{
-		{Namespace: "orbtr", Domain: "device", Operation: "List", Scope: rpc.ScopeNone, Func: run},
-		{Namespace: "orbtr", Domain: "audit", Operation: "Write", Scope: rpc.ScopeNone, Func: run},
-		{Namespace: "orbtr", Domain: "device", Operation: "Get", Scope: rpc.ScopeNone, Func: run},
+		{Namespace: "orbtr", Domain: "device", Operation: "List", Risk: rpc.RiskRead, Scope: rpc.ScopeNone, Func: run},
+		{Namespace: "orbtr", Domain: "audit", Operation: "Write", Risk: rpc.RiskRead, Scope: rpc.ScopeNone, Func: run},
+		{Namespace: "orbtr", Domain: "device", Operation: "Get", Risk: rpc.RiskRead, Scope: rpc.ScopeNone, Func: run},
 	} {
 		if err := reg.Register(handler); err != nil {
 			t.Fatalf("Register(%s): %v", handler.FQN(), err)
