@@ -6,10 +6,25 @@
 package node
 
 import (
+	"net"
 	"testing"
 
 	swarmpb "github.com/bbmumford/swarm/proto/pb"
 )
+
+// onPrivateOnlyHost gives a test the host a standalone partition mesh's node
+// runs on, in place of the machine running it: one NIC, up, holding an RFC 1918
+// address and an IPv6 ULA, and a private-IP ladder answering with the RFC 1918
+// one. advertiseSwarmListeners reads the host only through those seams, and
+// scopeForHost scopes a global IPv6 public, so without them a machine holding
+// one adds a public candidate to what these tests advertise.
+func onPrivateOnlyHost(t *testing.T) {
+	t.Helper()
+	onPrivateIPHost(t, mustCIDR(t, "10.20.0.5/16"))
+	withFakeInterfaces(t,
+		[]net.Interface{{Index: 1, Name: "eth0", Flags: net.FlagUp}},
+		map[string][]net.Addr{"eth0": {mustCIDR(t, "10.20.0.5/16"), mustCIDR(t, "fd12:3456::5/64")}})
+}
 
 // A private-only node must still advertise.
 //
@@ -29,6 +44,7 @@ import (
 //   - the one node class the mesh denies an OVERLAY ADDRESS is the control
 //     plane, and a publicHost check does not express that.
 func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
+	onPrivateOnlyHost(t)
 	rt := &Runtime{}
 	rt.cfg.VL1.UDPPort = 4242
 	// No PublicDomain, no publicIP: a standalone partition mesh's node.
@@ -44,6 +60,17 @@ func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
 			"advertisement is gated behind publicHost, so a standalone " +
 			"partition mesh publishes an empty address set and the graded " +
 			"transport has nothing to order")
+	}
+	// Both NIC addresses are candidates: the interface enumeration is not
+	// gated behind publicHost either.
+	hosts := map[string]bool{}
+	for _, a := range got {
+		hosts[a.Host] = true
+	}
+	for _, want := range []string{"10.20.0.5", "fd12:3456::5"} {
+		if !hosts[want] {
+			t.Errorf("the NIC address %s is not advertised (advertised: %v)", want, got)
+		}
 	}
 
 	// Everything advertised must be a genuine, dialable candidate — and none of
@@ -67,6 +94,7 @@ func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
 // The admission twin, so the test above cannot pass against a function that
 // advertises indiscriminately: WITH a public name, the public entry must appear.
 func TestAPublicNodeStillAdvertisesItsPublicEntry(t *testing.T) {
+	onPrivateOnlyHost(t)
 	rt := &Runtime{}
 	rt.cfg.VL1.UDPPort = 4242
 	rt.cfg.PublicDomain = "node.example.test"
@@ -98,6 +126,7 @@ func TestAPublicNodeStillAdvertisesItsPublicEntry(t *testing.T) {
 // A node with no UDP listener bound advertises no noise-UDP candidate at all,
 // public or private — the port would point at nothing.
 func TestNoUDPListenerMeansNoNoiseUDPCandidates(t *testing.T) {
+	onPrivateOnlyHost(t)
 	rt := &Runtime{}
 	rt.cfg.VL1.UDPPort = 0
 	rt.cfg.PublicDomain = ""
