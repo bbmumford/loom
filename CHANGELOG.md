@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0](https://github.com/bbmumford/loom/compare/v0.3.0...v0.4.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* ports.ReachAddress.NATClass is removed; read NATMapping and NATFiltering.
+* every rpc.Handler a registry takes must declare Risk.
+
+### Features
+
+* a registry refuses a handler that declares no risk class ([8ca9cab](https://github.com/bbmumford/loom/commit/8ca9cab2e3b6714aeb003bb7527c781857fc23be))
+* an operation declares its risk class beside its effect class ([db28aa1](https://github.com/bbmumford/loom/commit/db28aa10a697dde56decbb9d6536ca1d34c28cc2))
+
+
+### Bug Fixes
+
+* loom requires aether v0.4.0 and ledger v0.2.0, whose NAT mapping and filtering pair it grades, reports and bridges ([b5d1d1b](https://github.com/bbmumford/loom/commit/b5d1d1bb4805bb489cb416854271909d7fa49e61))
+* loom requires golang.org/x/net v0.64.0, whose idna package checks each DNS label's length before converting a hostname, so a long invalid hostname no longer costs unbounded CPU ([e20d644](https://github.com/bbmumford/loom/commit/e20d6440d8850f698953ce111543f352b51ef32b))
+
+
+### Code Refactoring
+
+* loom grades, reports and bridges the NAT mapping and filtering pair ([f6cd14b](https://github.com/bbmumford/loom/commit/f6cd14bb498c48a3cd9fe2bd135e846817017d6a))
+
 ## [0.3.0](https://github.com/bbmumford/loom/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 
