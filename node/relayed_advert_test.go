@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/loom/pkg/rpc"
 	"github.com/bbmumford/loom/ports"
 	"github.com/bbmumford/swarm"
@@ -205,8 +206,8 @@ func waitRelayTest(t *testing.T, within time.Duration, what string, ok func() bo
 // returned: a frame the callback sends reaches the other end.
 func TestTheAttachCallbackRunsOnEachEndOnceItsSwarmStreamIsInPlace(t *testing.T) {
 	sa, sb := reopenPair(t)
-	ta := NewMeshSwarmTransport(swarm.NodeID("vl1_aaa"))
-	tb := NewMeshSwarmTransport(swarm.NodeID("vl1_bbb"))
+	ta := meshswarm.New(swarm.NodeID("vl1_aaa"))
+	tb := meshswarm.New(swarm.NodeID("vl1_bbb"))
 	t.Cleanup(ta.Stop)
 	t.Cleanup(tb.Stop)
 	var atA, atB atomic.Int64

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/core/streams"
+	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/loom/pkg/rpc"
 )
 
@@ -85,7 +86,7 @@ func newSwarmHookRuntime(t *testing.T) (*Runtime, *ConnectionManager) {
 	return rt, m
 }
 
-func waitForSwarmPeers(t *testing.T, tr *MeshSwarmTransport, want int) {
+func waitForSwarmPeers(t *testing.T, tr *meshswarm.Transport, want int) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for probePeerCount(tr) != want && time.Now().Before(deadline) {

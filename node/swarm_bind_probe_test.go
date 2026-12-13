@@ -13,6 +13,7 @@ import (
 
 	"github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/health"
+	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/swarm"
 )
 
@@ -113,11 +114,11 @@ func (s *probeSession) Protocol() aether.Protocol {
 }
 func (s *probeSession) Metrics() aether.SessionMetrics { return aether.SessionMetrics{} }
 
-// newProbeTransport builds a MeshSwarmTransport for a node with the given swarm
+// newProbeTransport builds a meshswarm.Transport for a node with the given swarm
 // NodeID and tears down its goroutines when the test ends.
-func newProbeTransport(t *testing.T, localID string) *MeshSwarmTransport {
+func newProbeTransport(t *testing.T, localID string) *meshswarm.Transport {
 	t.Helper()
-	tr := NewMeshSwarmTransport(swarm.NodeID(localID))
+	tr := meshswarm.New(swarm.NodeID(localID))
 	t.Cleanup(tr.Stop)
 	return tr
 }
@@ -125,7 +126,7 @@ func newProbeTransport(t *testing.T, localID string) *MeshSwarmTransport {
 // probePeerCount is the number of peers whose swarm stream is in place, read
 // through Peers under the transport's own lock, so it does not race the
 // responder's accept goroutine these tests observe.
-func probePeerCount(tr *MeshSwarmTransport) int {
+func probePeerCount(tr *meshswarm.Transport) int {
 	return len(tr.Peers())
 }
 

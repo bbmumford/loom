@@ -161,7 +161,7 @@ func (rt *Runtime) setupMeshSession(ctx context.Context, conn net.Conn, nodeID s
 // runtime options' own claims, and loom's. Loom's are the setup streams, which the
 // responder claims in AcceptMeshConnection and the gossip loops claim again after a
 // typed reset (streamReopener), and the streams bound per peer pair, which the higher
-// NodeID claims (MeshSwarmTransport.RegisterPeer, meshdb's acceptor). AcceptMeshConnection
+// NodeID claims (meshswarm.Transport.RegisterPeer, meshdb's acceptor). AcceptMeshConnection
 // runs an AcceptStream loop beside those claimants for the session's life, and without
 // the claim that loop takes a stream whose claimant armed after aether.ByIDBacklogGrace
 // and hands it to serveUnclaimedStream, which refuses it. setupMeshSession puts the

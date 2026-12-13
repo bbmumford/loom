@@ -18,6 +18,7 @@ import (
 	"github.com/ORBTR/aether/adapter"
 	"github.com/ORBTR/aether/rpc/pb"
 	"github.com/bbmumford/loom/core/streams"
+	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/loom/pkg/dispatch"
 	"github.com/bbmumford/swarm"
 )
@@ -268,8 +269,8 @@ func reopenWaitFor(t *testing.T, msg string, ok func() bool) {
 // until the claim is there.
 func TestSwarmStreamOpensAgainWhenRefusedBeforeItsClaim(t *testing.T) {
 	sa, sb := reopenPair(t)
-	ta := NewMeshSwarmTransport(swarm.NodeID("vl1_aaa"))
-	tb := NewMeshSwarmTransport(swarm.NodeID("vl1_bbb"))
+	ta := meshswarm.New(swarm.NodeID("vl1_aaa"))
+	tb := meshswarm.New(swarm.NodeID("vl1_bbb"))
 	t.Cleanup(ta.Stop)
 	t.Cleanup(tb.Stop)
 	ctx, cancel := context.WithCancel(context.Background())

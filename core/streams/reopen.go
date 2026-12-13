@@ -38,7 +38,7 @@ func TypedEnd(err error) bool {
 
 // Reopener establishes a stream with a fixed ID again on a live session, in
 // the role that opened or claimed it the first time: the opener calls OpenStream
-// and the other side AcceptStreamByID. BidiRPC's readLoop, MeshSwarmTransport's
+// and the other side AcceptStreamByID. BidiRPC's readLoop, meshswarm.Transport's
 // readLoop and AcceptMeshConnection's gossip loops (in loom's node package) hold one
 // each, built by NewReopener. Not safe for concurrent use; each consumer's one reader
 // goroutine uses its own.
@@ -118,7 +118,7 @@ const AbandonedDrainWait = 5 * time.Second
 // peer's connection credit until aether's idle sweep, and sixteen such streams stall
 // its session; a Reset of a stream that has already left writes nothing and returns
 // the credit its queue still holds. Its callers are pkg/dispatch's nodeStream.Close,
-// node's meshMessageStream.Close and MeshSwarmTransport's teardown, none of which
+// node's meshMessageStream.Close and meshswarm.Transport's teardown, none of which
 // reads the stream after it: this goroutine would take what such a read was waiting
 // for.
 func CloseAbandoned(st aether.Stream) error {

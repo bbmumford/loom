@@ -18,6 +18,7 @@ import (
 
 	"github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/directory"
+	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/loom/pkg/rpc"
 	"github.com/bbmumford/loom/ports"
 	"github.com/bbmumford/route"
@@ -37,7 +38,7 @@ type SwarmIntegration struct {
 	Publisher    *PeerPublisher
 	RoleTable    *RoleTable
 	AddressTable *AddressTable
-	Transport    *MeshSwarmTransport
+	Transport    *meshswarm.Transport
 	trustGate    *trustGateCounters // non-nil when Config.SwarmTrustMode is observe/enforce
 	trustShadow  *TrustShadow       // non-nil only in "observe" mode; mirrors accepted records for parity
 	// observers is the TrustPolicy the observer-attestation gate asks
@@ -261,7 +262,7 @@ func (rt *Runtime) InitSwarm(reg *rpc.Registry) (*SwarmIntegration, error) {
 	}
 	log.Printf("[SWARM] InitSwarm: swarm.New ok")
 
-	tport := NewMeshSwarmTransport(localID)
+	tport := meshswarm.New(localID)
 	if err := swarm.Wire(node, tport); err != nil {
 		log.Printf("[SWARM] InitSwarm: ERROR swarm.Wire: %v", err)
 		return nil, err
