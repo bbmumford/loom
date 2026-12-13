@@ -3,17 +3,17 @@ module github.com/bbmumford/loom
 go 1.27.4
 
 require (
-	github.com/ORBTR/aether v0.1.0
+	github.com/ORBTR/aether v0.4.0
 	github.com/bbmumford/argus v0.3.0
 	github.com/bbmumford/cfgload v0.2.0
 	github.com/bbmumford/diststore v0.1.1
 	github.com/bbmumford/filekind v0.2.0
-	github.com/bbmumford/ledger v0.1.0
+	github.com/bbmumford/ledger v0.2.0
 	github.com/bbmumford/policypool v0.2.0
 	github.com/bbmumford/ratelimit v0.2.0
 	github.com/bbmumford/reach v0.1.0
 	github.com/bbmumford/route v0.1.0
-	github.com/bbmumford/swarm v0.6.0
+	github.com/bbmumford/swarm v0.6.1
 	github.com/bbmumford/tursoraft v0.1.0
 	github.com/bbmumford/weft v0.2.0
 	github.com/go-chi/chi/v5 v5.3.1
@@ -38,7 +38,6 @@ require (
 	github.com/armon/go-metrics v0.4.1 // indirect
 	github.com/bbmumford/envreq v0.0.2 // indirect
 	github.com/bbmumford/go-libsql v0.1.0 // indirect
-	github.com/bbmumford/whisper v0.0.20 // indirect
 	github.com/boltdb/bolt v1.3.1 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/fatih/color v1.13.0 // indirect
