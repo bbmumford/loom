@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
   MODULE_PATH: github.com/bbmumford/loom
   # The repository's go.work names sibling checkouts that are not here, so the
   # module is rendered alone, its dependencies from the module proxy.
