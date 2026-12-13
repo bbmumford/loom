@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/bbmumford/loom/compare/v0.4.0...v0.5.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* node.MeshSwarmTransport, node.NewMeshSwarmTransport, node.ErrPeerNotRegistered, node.SystemResources, node.DetectSystemResources and node.ParseResourceString are removed; use meshswarm.Transport, meshswarm.New, meshswarm.ErrPeerNotRegistered and node/capabilities.
+
+### Code Refactoring
+
+* node names the swarm transport meshswarm.Transport, and its alias and the unused resource helpers go ([4ac0f13](https://github.com/bbmumford/loom/commit/4ac0f1328dbaea34de514b7a0579ef41e146317b))
+
 ## [0.4.0](https://github.com/bbmumford/loom/compare/v0.3.0...v0.4.0) (2026-12-13)
 
 
