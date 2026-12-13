@@ -3671,7 +3671,8 @@ type STUNStatus struct {
 	Enabled       bool   `json:"enabled"`
 	ReflexiveIP   string `json:"reflexiveIp,omitempty"`
 	ReflexivePort int    `json:"reflexivePort,omitempty"`
-	NATType       string `json:"natType,omitempty"`
+	NATMapping    string `json:"natMapping,omitempty"`   // what the binding shows (aether.ReflexiveAddress.NAT)
+	NATFiltering  string `json:"natFiltering,omitempty"` // likewise; unknown unless the reflexive IP is the local one
 	Error         string `json:"error,omitempty"`
 }
 
@@ -3765,7 +3766,8 @@ func (rt *Runtime) ConnectivityTestHandler() http.HandlerFunc {
 				} else {
 					stunStatus.ReflexiveIP = reflex.IP.String()
 					stunStatus.ReflexivePort = reflex.Port
-					stunStatus.NATType = string(reflex.NATType)
+					stunStatus.NATMapping = reflex.NAT.Mapping.String()
+					stunStatus.NATFiltering = reflex.NAT.Filtering.String()
 				}
 				probed = true
 				break
@@ -4418,7 +4420,7 @@ func (rt *Runtime) classifyNATBehaviour(ctx context.Context) {
 				log.Printf("[NODE] NAT behaviour: classification incomplete: %v (mapping=%s filtering=%s)",
 					berr, behaviour.Mapping, behaviour.Filtering)
 			} else {
-				log.Printf("[NODE] NAT behaviour: %s (legacy=%s)", behaviour, behaviour.LegacyType())
+				log.Printf("[NODE] NAT behaviour: %s", behaviour)
 			}
 			rt.natBehaviourMu.Lock()
 			rt.natBehaviour = behaviour

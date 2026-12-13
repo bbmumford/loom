@@ -369,7 +369,7 @@ func TestBridgeParsesTagsAndSkipsMalformedOnes(t *testing.T) {
 			Roles: []string{"auth"},
 			Tags: []string{
 				"malformed-no-equals", // must be SKIPPED, not parsed as a key
-				"nat_class=EndpointIndependent",
+				"nat_class=1:3",
 				"region=syd",
 				"service=svc-a",
 				"=emptykey", // degenerate but well-formed: key "", ignored by the switch
@@ -391,11 +391,12 @@ func TestBridgeParsesTagsAndSkipsMalformedOnes(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("got %d reach records, want 1 — the malformed tag aborted ingest", len(recs))
 	}
-	// nat_class is the branch that was uncovered; it must reach the record.
-	if recs[0].NATType != "EndpointIndependent" {
-		t.Errorf("NATType = %q, want EndpointIndependent — the nat_class tag was "+
+	// nat_class carries the RFC 5780 pair as "<mapping>:<filtering>"; it must
+	// reach the record's pair.
+	if recs[0].NATMapping != 1 || recs[0].NATFiltering != 3 {
+		t.Errorf("NATMapping, NATFiltering = %d, %d; want 1, 3 — the nat_class tag was "+
 			"not parsed, so NAT traversal decisions lose their input and every "+
-			"peer looks like an unknown class", recs[0].NATType)
+			"peer looks like an unknown class", recs[0].NATMapping, recs[0].NATFiltering)
 	}
 	if recs[0].Region != "syd" {
 		t.Errorf("Region = %q, want syd", recs[0].Region)

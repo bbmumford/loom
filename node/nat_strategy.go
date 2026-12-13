@@ -53,8 +53,15 @@ func DecodeNATBehaviour(attrs map[string]string) nat.NATBehaviour {
 	if attrs == nil {
 		return nat.NATBehaviour{}
 	}
-	raw, ok := attrs[natClassMetaKey]
-	if !ok || raw == "" {
+	return decodeNATClass(attrs[natClassMetaKey])
+}
+
+// decodeNATClass parses encodeNATBehaviour's "<mapping>:<filtering>" form, the
+// value a nat_class entry carries in reach metadata and in a peer record's
+// capability tags (bridgeReachFromSwarm reads the tag). An empty, malformed or
+// out-of-range value decodes to the zero, unknown classification.
+func decodeNATClass(raw string) nat.NATBehaviour {
+	if raw == "" {
 		return nat.NATBehaviour{}
 	}
 	m, f, found := strings.Cut(raw, ":")

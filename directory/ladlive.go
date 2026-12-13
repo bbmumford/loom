@@ -260,11 +260,12 @@ func (d *LADDirectory) Reach(ctx context.Context, partition ports.Partition, id 
 		for _, a := range r.Addresses {
 			proto := normaliseReachProto(a.Proto)
 			out = append(out, ports.ReachAddress{
-				Protocol: proto,
-				Address:  net.JoinHostPort(a.Host, strconv.Itoa(a.Port)),
-				Scope:    a.Scope,
-				Priority: reachPriority(proto),
-				NATClass: r.NATType,
+				Protocol:     proto,
+				Address:      net.JoinHostPort(a.Host, strconv.Itoa(a.Port)),
+				Scope:        a.Scope,
+				Priority:     reachPriority(proto),
+				NATMapping:   r.NATMapping,
+				NATFiltering: r.NATFiltering,
 				// Raw tier: the producer's own vocabulary, unnormalised.
 				//
 				// 🛑 normaliseReachProto RENAMES "udp" -> "noise-udp". A

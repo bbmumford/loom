@@ -102,7 +102,11 @@ type ReachAddress struct {
 	// Unknown transports take a deliberately worst rank rather than 0, so an
 	// unrecognised address can never outrank a known one.
 	Priority int
-	NATClass string // RFC 5780 class; absent/malformed → Unknown (forward-compat)
+	// NATMapping and NATFiltering are the node's RFC 5780 NAT classification
+	// from its reach record, one behaviour per axis (0 unknown, 1
+	// endpoint-independent, 2 address-dependent, 3 address-and-port-dependent).
+	NATMapping   uint8
+	NATFiltering uint8
 
 	// RawProtocol is the PRODUCER's transport name, before normalisation —
 	// "udp" from the reach layer where Protocol says "noise-udp". Compare

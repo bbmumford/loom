@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ORBTR/aether/nat"
 	lad "github.com/bbmumford/ledger"
 	ladcache "github.com/bbmumford/ledger/cache"
 	"github.com/bbmumford/swarm"
@@ -111,10 +112,10 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 		addrs := reachAddrsFromPB(nodeID, pr.Addresses)
 
 		var (
-			region  string
-			roles   []string
-			service string
-			nat     string
+			region   string
+			roles    []string
+			service  string
+			natClass nat.NATBehaviour
 		)
 		if pr.Capabilities != nil {
 			roles = append([]string(nil), pr.Capabilities.Roles...)
@@ -132,8 +133,8 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 					service = v
 				case "region":
 					region = v
-				case "nat_class":
-					nat = v
+				case natClassMetaKey:
+					natClass = decodeNATClass(v)
 				case connCountMetaKey:
 					// Feed the peer's own open-session count into
 					// ConnectionMap. This is the map's only writer, and
@@ -154,12 +155,13 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 		}
 
 		reach := lad.ReachRecord{
-			NodeID:    nodeID,
-			Seq:       r.HLC,
-			Addresses: addrs,
-			Region:    region,
-			NATType:   nat,
-			UpdatedAt: time.Now().UTC(),
+			NodeID:       nodeID,
+			Seq:          r.HLC,
+			Addresses:    addrs,
+			Region:       region,
+			NATMapping:   uint8(natClass.Mapping),
+			NATFiltering: uint8(natClass.Filtering),
+			UpdatedAt:    time.Now().UTC(),
 			Metadata: map[string]string{
 				"serviceName": service,
 				"region":      region,

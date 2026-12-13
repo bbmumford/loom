@@ -138,17 +138,18 @@ func (g Grade) PreferredProtocol() aether.Protocol {
 	}
 }
 
-// MaxSupportedGrade estimates the highest grade based on NAT type.
-func MaxSupportedGrade(natType aether.NATType) Grade {
-	switch natType {
-	case aether.NATOpen, aether.NATFullCone:
+// MaxSupportedGrade estimates the highest grade a node behind a NAT with this
+// RFC 5780 classification can support: an endpoint-independent mapping keeps
+// one reflexive address for every peer, so direct UDP (grade A) works whatever
+// the filtering, which hole-punching opens; a destination-dependent mapping
+// gives each peer another address, so the best is a reliable stream (grade B);
+// an unknown mapping promises nothing better than grade C.
+func MaxSupportedGrade(b aether.NATBehaviour) Grade {
+	switch b.Mapping {
+	case aether.MappingEndpointIndependent:
 		return GradeA
-	case aether.NATRestricted, aether.NATPortRestricted:
-		return GradeA
-	case aether.NATSymmetric:
+	case aether.MappingAddressDependent, aether.MappingAddressPortDependent:
 		return GradeB
-	case aether.NATBlocked:
-		return GradeC
 	default:
 		return GradeC
 	}

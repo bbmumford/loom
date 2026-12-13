@@ -103,7 +103,7 @@ func TestNATBehaviourDecodeMissingKey(t *testing.T) {
 // schema, or corruption) — it must fall back to the zero-value rather
 // than panic or return an invalid enum.
 func TestNATBehaviourDecodeMalformed(t *testing.T) {
-	cases := []string{"", "garbage", "1", "1:", ":2", "1:2:3", "99:99", "-1:0", "x:y"}
+	cases := []string{"", "garbage", "1", "1:", ":2", "1:2:3", "99:99", "-1:0", "x:y", "1:9", "9:1"}
 	for _, c := range cases {
 		if got := DecodeNATBehaviour(reach.Metadata{natClassMetaKey: c}); got != (nat.NATBehaviour{}) {
 			t.Fatalf("malformed nat_class %q must decode to zero-value, got %s", c, got)
