@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/bbmumford/loom/compare/v0.5.0...v0.6.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* a VL1 config with Enabled true and UDPPort 0 now binds an ephemeral port instead of starting no listener; a negative or above-65535 UDPPort is refused by Validate.
+
+### Features
+
+* VL1.Enabled is the VL1 listener's one switch, UDPPort 0 binds an ephemeral port, and every reader of the node's VL1 port reads the port bound ([54df277](https://github.com/bbmumford/loom/commit/54df27785e044b97fd45c6723cc2ad4576dc11c6))
+
 ## [0.5.0](https://github.com/bbmumford/loom/compare/v0.4.0...v0.5.0) (2026-12-13)
 
 
