@@ -8,6 +8,8 @@ import (
 	"math"
 	"sync"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Grade is the connection quality tier from the transport package.
@@ -16,32 +18,31 @@ import (
 // Re-export grade constants so existing node-package code compiles unchanged.
 const ()
 
-// ProtocolForGrade maps a connection grade back to the node Protocol used to dial.
+// ProtocolForGrade maps a connection grade back to the protocol used to dial.
 // Inverse of GradeForProtocol. Used by TopologyRouter to determine which
 // protocol to dial when routing via a direct Grade A/B connection.
-func ProtocolForGrade(g Grade) Protocol {
+func ProtocolForGrade(g Grade) aether.Protocol {
 	switch g {
 	case GradeA:
-		return ProtoNoiseUDP
+		return aether.ProtoNoise
 	case GradeB:
-		return ProtoQUIC
+		return aether.ProtoQUIC
 	default:
-		return ProtoWebSocket // shouldn't be reached for A/B routing
+		return aether.ProtoWebSocket // shouldn't be reached for A/B routing
 	}
 }
 
-// GradeForProtocol maps a node transport protocol to its connection grade.
-func GradeForProtocol(p Protocol) Grade {
+// GradeForProtocol maps a transport protocol to its connection grade;
+// ProtoUnknown and any protocol outside the defined set grade F.
+func GradeForProtocol(p aether.Protocol) Grade {
 	switch p {
-	case ProtoNoiseUDP:
+	case aether.ProtoNoise:
 		return GradeA
-	case ProtoQUIC:
+	case aether.ProtoQUIC:
 		return GradeB
-	case ProtoWebSocket:
-		return GradeC
-	case ProtoTLS:
-		return GradeC // TLS bootstrap: same transport quality as WebSocket (both TCP-based)
-	case ProtoGRPC:
+	case aether.ProtoWebSocket, aether.ProtoTLS, aether.ProtoTCP:
+		return GradeC // reliable over TCP, no native mux: the TLS bootstrap grades as WebSocket and TCP do
+	case aether.ProtoGRPC:
 		return GradeB // HTTP/2: native reliability, flow control, congestion, mux, encryption
 	default:
 		return GradeF

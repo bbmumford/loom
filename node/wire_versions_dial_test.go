@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/bbmumford/loom/core/directory/gossip"
 	"github.com/bbmumford/loom/core/streams"
@@ -103,14 +103,14 @@ func TestARefusedByteStreamDialTakesTheSetupFailureBranch(t *testing.T) {
 	peerRT := wireTestRuntime(t)
 	peerID := string(peerRT.identity.NodeID)
 	m.peers[peerID] = &peerConn{nodeID: peerID, state: PeerConnecting, reconnectDelay: baseCooldown}
-	key := dialKeyFor(peerID, ProtoWebSocket)
+	key := dialKeyFor(peerID, aether.ProtoWebSocket)
 
 	refusedDial := func(t *testing.T, owns ownsConnectingState) {
 		t.Helper()
 		// The dial site credits the transport dial the moment it returns a
 		// conn, which clears the ladder; the mesh refusal must debit it.
-		m.recordDialSuccess(peerID, ProtoWebSocket)
-		if m.dialIsSuppressed(peerID, ProtoWebSocket) {
+		m.recordDialSuccess(peerID, aether.ProtoWebSocket)
+		if m.dialIsSuppressed(peerID, aether.ProtoWebSocket) {
 			t.Fatal("premise wrong: the path is suppressed before the refused dial, so a debit cannot be observed")
 		}
 		near, far := loopbackTCP(t)
@@ -118,7 +118,7 @@ func TestARefusedByteStreamDialTakesTheSetupFailureBranch(t *testing.T) {
 		initBefore, respBefore := sessionCounters()
 		returned := make(chan struct{})
 		go func() {
-			rt.DialAndAcceptMesh(ctx, near, peerID, "", ProtoWebSocket, "", "", "", owns)
+			rt.DialAndAcceptMesh(ctx, near, peerID, "", aether.ProtoWebSocket, "", "", "", owns)
 			close(returned)
 		}()
 		select {
@@ -136,7 +136,7 @@ func TestARefusedByteStreamDialTakesTheSetupFailureBranch(t *testing.T) {
 		if n := m.qualityTracker.DialFailureCount(key); n != 1 {
 			t.Errorf("dial failures on %s after the refusal = %d, want 1", key, n)
 		}
-		if !m.dialIsSuppressed(peerID, ProtoWebSocket) {
+		if !m.dialIsSuppressed(peerID, aether.ProtoWebSocket) {
 			t.Error("the refused path is not suppressed: the refusal left the ladder as the transport success cleared it")
 		}
 		if initAfter, respAfter := sessionCounters(); initAfter != initBefore || respAfter != respBefore {
@@ -200,7 +200,7 @@ func TestARefusedIncomingByteStreamSessionIsClosedAndNotCounted(t *testing.T) {
 	accepted := runPeerSession(ctx, near, peerRT.identity.NodeID, rt.identity.NodeID, withLoomEntryAt(t, streams.WireVersionRegistry, otherWireVersion))
 	initBefore, respBefore := sessionCounters()
 
-	rt.AcceptIncomingMeshSession(ctx, far, peerID, ProtoWebSocket, "", "", "", "")
+	rt.AcceptIncomingMeshSession(ctx, far, peerID, aether.ProtoWebSocket, "", "", "", "")
 
 	var me *aether.WireVersionMismatchError
 	if err := <-accepted; !errors.As(err, &me) || me.Name != streams.WireVersionRegistry {
@@ -260,7 +260,7 @@ func TestARefusedSessionsOwnPrefaceReachesThePeerBeforeTheConnCloses(t *testing.
 	initBefore, respBefore := sessionCounters()
 	started := time.Now()
 
-	sess, err := rt.SetupMeshSession(ctx, &delayedWriteConn{Conn: near, delay: delay}, string(peerRT.identity.NodeID), ProtoWebSocket, true)
+	sess, err := rt.SetupMeshSession(ctx, &delayedWriteConn{Conn: near, delay: delay}, string(peerRT.identity.NodeID), aether.ProtoWebSocket, true)
 	if sess != nil || !errors.Is(err, gossip.ErrWireProfile) {
 		t.Fatalf("SetupMeshSession = (%v, %v), want (nil, gossip.ErrWireProfile)", sess, err)
 	}
@@ -315,7 +315,7 @@ func TestSetupMeshSessionWaitsForTheChosenSet(t *testing.T) {
 			_ = peer.Close()
 		}()
 		initBefore, respBefore := sessionCounters()
-		sess, err := rt.SetupMeshSession(ctx, near, peerID, ProtoWebSocket, false)
+		sess, err := rt.SetupMeshSession(ctx, near, peerID, aether.ProtoWebSocket, false)
 		if err != nil {
 			t.Fatalf("SetupMeshSession: %v", err)
 		}
@@ -340,7 +340,7 @@ func TestSetupMeshSessionWaitsForTheChosenSet(t *testing.T) {
 		defer shortCancel()
 		initBefore, respBefore := sessionCounters()
 		started := time.Now()
-		sess, err := rt.SetupMeshSession(shortCtx, near, peerID, ProtoWebSocket, true)
+		sess, err := rt.SetupMeshSession(shortCtx, near, peerID, aether.ProtoWebSocket, true)
 		if sess != nil || !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("SetupMeshSession = (%v, %v), want (nil, context.DeadlineExceeded)", sess, err)
 		}

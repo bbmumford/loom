@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/ports"
 )
 
@@ -47,7 +48,7 @@ func connectedPeer(id string, rtt time.Duration) *peerConn {
 	return &peerConn{
 		nodeID:        id,
 		state:         PeerConnected,
-		protocol:      ProtoQUIC,
+		protocol:      aether.ProtoQUIC,
 		lastRTT:       rtt,
 		lastConnected: time.Now().Add(-time.Hour),
 	}
@@ -114,7 +115,7 @@ func TestTheInjectedGradeIsNormalisedAgainstGradeA(t *testing.T) {
 			"treats this component as 0-1, so an out-of-range value dominates the "+
 			"composite and makes the other three components irrelevant", got)
 	}
-	if want := float64(GradeForProtocol(ProtoQUIC)) / float64(GradeA); got != want {
+	if want := float64(GradeForProtocol(aether.ProtoQUIC)) / float64(GradeA); got != want {
 		t.Errorf("EffectiveGrade = %v, want %v (the peer's own best active grade over "+
 			"GradeA)", got, want)
 	}

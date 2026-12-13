@@ -43,9 +43,9 @@ func servePrincipalOverBidi(t *testing.T, partition string, v ports.AuthValidato
 	t.Cleanup(func() { close(stream.block) })
 	var b *BidiRPC
 	if partition == "" {
-		b = NewBidiRPC(stream, aether.NodeID(testNodeIDB), server, "noise-udp", "same-origin")
+		b = NewBidiRPC(stream, aether.NodeID(testNodeIDB), server, "noise", "same-origin")
 	} else {
-		b = NewPartitionedBidiRPC(stream, aether.NodeID(testNodeIDB), server, "noise-udp", "same-origin", partition)
+		b = NewPartitionedBidiRPC(stream, aether.NodeID(testNodeIDB), server, "noise", "same-origin", partition)
 	}
 
 	payload, err := pb.MarshalRequest(typedPrincipalRequest())

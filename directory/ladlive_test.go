@@ -71,7 +71,7 @@ func ladSideOfTheSameNode(t *testing.T, c *ladcache.DirectoryCache, id ports.Nod
 		Region:    "syd",
 		Addresses: []lad.ReachAddress{
 			{Host: "203.0.113.7", Port: 443, Proto: "ws"},
-			{Host: "fdaa::7", Port: 41641, Proto: "udp"},
+			{Host: "fdaa::7", Port: 41641, Proto: "noise"},
 		},
 		UpdatedAt: time.Now(),
 		ExpiresAt: time.Now().Add(time.Hour),
@@ -523,11 +523,10 @@ func TestLADReadPathCarriesNoAuthorSignature(t *testing.T) {
 	}
 }
 
-// The raw tier exists so consumers matching the PRODUCER's vocabulary do not
-// have to bypass the port. Its whole value is that RawProtocol can
-// DIFFER from Protocol — if they were always equal the tier would be dead
-// weight, and this asserts the difference on the case that motivated it.
-func TestRawReachTierPreservesTheProducersVocabulary(t *testing.T) {
+// The projection carries the producer's transport name unchanged, the one
+// vocabulary forwarder.go and the dialer key on, and the unjoined Host and Port
+// of every address, so no consumer has to bypass the port to read either.
+func TestReachCarriesTheProducersNameAndHostPort(t *testing.T) {
 	d, c := newLADDirectory(t)
 	ctx := context.Background()
 	idA, _, _ := testIdentity(t)
@@ -541,34 +540,27 @@ func TestRawReachTierPreservesTheProducersVocabulary(t *testing.T) {
 		t.Fatal("no reach addresses — the assertions below would be vacuous")
 	}
 
-	var sawNoiseUDP bool
+	var sawNoise bool
 	for _, a := range addrs {
 		if a.Host == "" || a.Port == 0 {
-			t.Fatalf("raw Host/Port not populated for %+v — a consumer needing "+
+			t.Fatalf("Host/Port not populated for %+v — a consumer needing "+
 				"them apart would still have to re-split Address", a)
 		}
 		if net.JoinHostPort(a.Host, strconv.Itoa(a.Port)) != a.Address {
-			t.Fatalf("raw Host/Port disagree with Address: %q/%d vs %q",
+			t.Fatalf("Host/Port disagree with Address: %q/%d vs %q",
 				a.Host, a.Port, a.Address)
 		}
-		if a.Protocol == "noise-udp" {
-			sawNoiseUDP = true
-			// THE POINT: the fixture publishes "udp" (the reach layer's own
-			// name). forwarder.go filters on exactly that string.
-			if a.RawProtocol != "udp" {
-				t.Fatalf("RawProtocol = %q, want the producer's %q — a consumer "+
-					"filtering on the reach layer's name would match nothing",
-					a.RawProtocol, "udp")
-			}
-			if a.RawProtocol == a.Protocol {
-				t.Fatal("RawProtocol equals Protocol on the renamed transport — " +
-					"the raw tier is not preserving anything")
+		if a.Host == "fdaa::7" {
+			sawNoise = true
+			// The fixture publishes "noise"; forwarder.go filters on exactly
+			// that name.
+			if a.Protocol != "noise" {
+				t.Fatalf("Protocol = %q, want the producer's %q", a.Protocol, "noise")
 			}
 		}
 	}
-	if !sawNoiseUDP {
-		t.Fatal("no noise-udp address in the fixture — the rename case, which is " +
-			"the only reason this tier exists, went untested")
+	if !sawNoise {
+		t.Fatal("no Noise address in the fixture — the name it carries went untested")
 	}
 }
 

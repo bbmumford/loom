@@ -61,8 +61,8 @@ type BidiRPC struct {
 	remoteID aether.NodeID
 	server   *RPCServer
 
-	// transport is the underlying mesh transport label for this bidi
-	// ("noise-udp" / "ws" / "tcp"). Captured at construction so the
+	// transport is the underlying mesh transport's aether name for this
+	// bidi ("noise" / "quic" / "ws" / "grpc" / "tls"). Captured at construction so the
 	// bidirpc_call_latency_ms histogram can tag samples by
 	// transport without re-resolving the session.Protocol() on every
 	// Call. Stable for the bidi's lifetime — the session it rides on
@@ -137,7 +137,7 @@ type BidiRPC struct {
 // Starts a read loop that dispatches incoming requests to the server
 // and routes responses to pending callers.
 //
-// transport ("noise-udp" / "ws" / "tcp") and scope (the origin/region
+// transport (the session protocol's aether name) and scope (the origin/region
 // class described on BidiRPC.scope) tag the bidirpc_call_latency_ms
 // histogram so an operator can see whether WS sessions to another origin
 // are dragging RPC tail latency vs same-origin noise-UDP. Pass empty strings to skip

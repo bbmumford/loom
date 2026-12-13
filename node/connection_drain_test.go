@@ -53,15 +53,15 @@ func drainManagerForTest(t *testing.T, grace time.Duration) (*DrainManager, chan
 func TestDrainCompletesAndClosesExactlyTheDrainedPair(t *testing.T) {
 	dm, closed := drainManagerForTest(t, 20*time.Millisecond)
 
-	dm.StartDrain(testNodeIDB, "websocket", "scale_down")
-	if !dm.IsDraining(testNodeIDB, "websocket") {
+	dm.StartDrain(testNodeIDB, "ws", "scale_down")
+	if !dm.IsDraining(testNodeIDB, "ws") {
 		t.Fatal("StartDrain did not register the drain — the grace period is " +
 			"not running and the connection will never be closed")
 	}
 
 	select {
 	case got := <-closed:
-		if got[0] != testNodeIDB || got[1] != "websocket" {
+		if got[0] != testNodeIDB || got[1] != "ws" {
 			t.Fatalf("close callback fired for %v, want (%s, websocket) — a "+
 				"different connection was closed than the one drained",
 				got, testNodeIDB)
@@ -72,7 +72,7 @@ func TestDrainCompletesAndClosesExactlyTheDrainedPair(t *testing.T) {
 			"reclaim")
 	}
 
-	if dm.IsDraining(testNodeIDB, "websocket") {
+	if dm.IsDraining(testNodeIDB, "ws") {
 		t.Fatal("the entry survived completion — a second drain of the same " +
 			"pair would be swallowed as 'already draining' and never close")
 	}
@@ -88,7 +88,7 @@ func TestRepeatedStartDrainIsIdempotentAndClosesOnce(t *testing.T) {
 	dm, closed := drainManagerForTest(t, 20*time.Millisecond)
 
 	for i := 0; i < 4; i++ {
-		dm.StartDrain(testNodeIDB, "websocket", "scale_down")
+		dm.StartDrain(testNodeIDB, "ws", "scale_down")
 	}
 	if got := dm.DrainCount(); got != 1 {
 		t.Fatalf("DrainCount = %d after 4 StartDrain calls for one pair, want 1",
@@ -111,13 +111,13 @@ func TestRepeatedStartDrainIsIdempotentAndClosesOnce(t *testing.T) {
 func TestDrainsAreScopedToPeerAndTransportTogether(t *testing.T) {
 	dm, _ := drainManagerForTest(t, time.Hour) // long grace: nothing completes
 
-	dm.StartDrain(testNodeIDB, "websocket", "scale_down")
+	dm.StartDrain(testNodeIDB, "ws", "scale_down")
 
 	if dm.IsDraining(testNodeIDB, "quic") {
 		t.Fatal("draining the websocket path marked the QUIC path as draining " +
 			"— a scale-down would close both transports to the peer")
 	}
-	if dm.IsDraining(testNodeIDA, "websocket") {
+	if dm.IsDraining(testNodeIDA, "ws") {
 		t.Fatal("draining one peer marked another peer as draining")
 	}
 
@@ -134,7 +134,7 @@ func TestDrainsAreScopedToPeerAndTransportTogether(t *testing.T) {
 func TestCompleteDrainOnAnUnknownKeyDoesNotInvokeTheCloseCallback(t *testing.T) {
 	dm, closed := drainManagerForTest(t, time.Hour)
 
-	dm.completeDrain(drainKey(testNodeIDB, "websocket"))
+	dm.completeDrain(drainKey(testNodeIDB, "ws"))
 
 	select {
 	case got := <-closed:
@@ -150,7 +150,7 @@ func TestDrainWithNoCloseCallbackDoesNotPanic(t *testing.T) {
 	dm := NewDrainManager(nil)
 	dm.timeout = 20 * time.Millisecond
 
-	dm.StartDrain(testNodeIDB, "websocket", "budget_exceeded")
+	dm.StartDrain(testNodeIDB, "ws", "budget_exceeded")
 
 	deadline := time.Now().Add(2 * time.Second)
 	for dm.DrainCount() > 0 && time.Now().Before(deadline) {
@@ -201,7 +201,7 @@ func TestConcurrentDrainsAllComplete(t *testing.T) {
 
 func conn(priority ConnectionPriority, grade Grade, rtt time.Duration, age time.Duration) ConnectionInfo {
 	return ConnectionInfo{
-		PeerNodeID: testNodeIDB, Transport: "websocket", Priority: priority,
+		PeerNodeID: testNodeIDB, Transport: "ws", Priority: priority,
 		Grade: grade, RTT: rtt, ConnectedAt: time.Now().Add(-age),
 	}
 }
@@ -352,7 +352,7 @@ func TestDrainKeyDistinguishesItsTwoComponents(t *testing.T) {
 		t.Fatal("drainKey is symmetric — peer/transport pairs collide and one " +
 			"drain would cancel another")
 	}
-	first, second := drainKey(testNodeIDB, "websocket"), drainKey(testNodeIDB, "websocket")
+	first, second := drainKey(testNodeIDB, "ws"), drainKey(testNodeIDB, "ws")
 	if first != second {
 		t.Fatal("drainKey is not deterministic")
 	}

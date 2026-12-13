@@ -129,9 +129,9 @@ func TestBridgeDropsUnmappableAddressesBeforeTheyReachTheReachRecord(t *testing.
 	}
 
 	body := peerRecordBody(t, []*swarmpb.Address{
-		{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
+		{Transport: swarmpb.Address_NOISE, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
 		{Transport: swarmpb.Address_UNKNOWN, Host: "203.0.113.9", Port: 443, Scope: "public"},
-		{Transport: swarmpb.Address_WEBSOCKET, Host: "devices.orbtr.io", Port: 443, Scope: "public"},
+		{Transport: swarmpb.Address_WS, Host: "devices.orbtr.io", Port: 443, Scope: "public"},
 	})
 	if err := node.sub(swarm.Record{NodeID: swarm.NodeID(testNodeIDA), Body: body, HLC: 100 << 16}); err != nil {
 		t.Fatalf("subscriber returned an error: %v", err)
@@ -161,7 +161,7 @@ func TestBridgeDropsUnmappableAddressesBeforeTheyReachTheReachRecord(t *testing.
 	}
 	// Control: the mappable entries survived with their producer vocabulary
 	// intact, or "store nothing" would satisfy the assertions above.
-	if got[0].Proto != "udp" || got[1].Proto != "wss" {
+	if got[0].Proto != "noise" || got[1].Proto != "ws" {
 		t.Fatalf("the surviving protos are %q/%q, want udp/wss — the wire "+
 			"vocabulary directory's compatibility shim depends on has changed",
 			got[0].Proto, got[1].Proto)
@@ -211,7 +211,7 @@ func TestBridgeWritesServiceNameInCamelCase(t *testing.T) {
 
 	pr := &swarmpb.PeerRecord{
 		Addresses: []*swarmpb.Address{
-			{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
+			{Transport: swarmpb.Address_NOISE, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
 		},
 		Capabilities: &swarmpb.Capabilities{
 			Roles: []string{"auth"},
@@ -273,7 +273,7 @@ func TestBridgeDrainsAllThreeTopicsOnDeparture(t *testing.T) {
 
 	// --- the peer is live ---
 	body := peerRecordBody(t, []*swarmpb.Address{
-		{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
+		{Transport: swarmpb.Address_NOISE, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
 	})
 	if err := node.sub(swarm.Record{NodeID: swarm.NodeID(testNodeIDA), Body: body, HLC: 100 << 16}); err != nil {
 		t.Fatal(err)
@@ -363,7 +363,7 @@ func TestBridgeParsesTagsAndSkipsMalformedOnes(t *testing.T) {
 
 	body, err := proto.Marshal(&swarmpb.PeerRecord{
 		Addresses: []*swarmpb.Address{
-			{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
+			{Transport: swarmpb.Address_NOISE, Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
 		},
 		Capabilities: &swarmpb.Capabilities{
 			Roles: []string{"auth"},

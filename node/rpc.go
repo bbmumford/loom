@@ -201,8 +201,8 @@ func (r *dispatchLatencyRegistry) TopN(n int) []dispatchLatencySnapshot {
 // the gap between the two surfaces network or scheduler stalls vs handler
 // work.
 //
-// Tag key is "<transport>|<scope>": transport is Protocol.String() with
-// websocket and tls folded into "ws" (plus "unknown" for an empty label),
+// Tag key is "<transport>|<scope>": transport is the session protocol's
+// aether name (plus "unknown" for an empty label),
 // and scope is one of the 3 origin/region values described on
 // BidiRPC.scope (plus "unknown"). Cardinality is bounded by the product of
 // those two small label sets, so the map never grows unbounded regardless

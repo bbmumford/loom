@@ -167,10 +167,10 @@ func TestParseHostPortCurrentlyPassesGarbageHostsThrough(t *testing.T) {
 // or the scope is worse than no summary, because it is read during dial triage.
 func TestDescribeReachAddressIncludesEveryField(t *testing.T) {
 	got := describeReachAddress(lad.ReachAddress{
-		Proto: "noise-udp", Host: "fdaa::1", Port: 41641, Scope: "private",
+		Proto: "noise", Host: "fdaa::1", Port: 41641, Scope: "private",
 	})
 
-	for _, want := range []string{"noise-udp", "fdaa::1", "41641", "private"} {
+	for _, want := range []string{"noise", "fdaa::1", "41641", "private"} {
 		if !containsSubstring(got, want) {
 			t.Errorf("describeReachAddress() = %q, missing %q — a dial-triage log "+
 				"line that drops a field sends the reader looking for the wrong "+

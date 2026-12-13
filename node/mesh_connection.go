@@ -11,7 +11,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/multipath"
 	"github.com/ORBTR/aether/quality"
 	"github.com/ORBTR/aether/resume"
@@ -26,7 +26,7 @@ type AcceptMeshConnectionOpts struct {
 	Session       aether.Session
 	NodeID        string
 	Region        string
-	Proto         Protocol
+	Proto         aether.Protocol
 	IsInitiator   bool
 	BootstrapHost string
 	// ServiceName identifies the peer's service (e.g., "node.example.com").
@@ -123,7 +123,7 @@ func (m *ConnectionManager) AcceptMeshConnection(ctx context.Context, opts Accep
 	// connCount=0 (after the rollback), protocol=<rejected>. So we
 	// (a) snapshot before create, and (b) delete the freshly-created
 	// peer entirely on reject so no stub remains.
-	var previousProtocol Protocol
+	var previousProtocol aether.Protocol
 	if peerExisted {
 		previousProtocol = peer.protocol
 	}
@@ -485,24 +485,14 @@ func (m *ConnectionManager) AcceptMeshConnection(ctx context.Context, opts Accep
 		// bidiRPC.Call() instead of opening dynamic streams.
 		//
 		// Snapshot (transport, scope) for bidirpc_call_latency_ms
-		// tagging. opts.Proto.String() emits the node Protocol's label
-		// ("noise-udp" / "websocket" / "grpc" / "tls"); normalise WS down
-		// to "ws" so the metric label set matches the
-		// (noise-udp / ws / tcp) vocabulary documented on BidiRPC.transport. Scope reads peer.crossOrigin
+		// tagging. opts.Proto.String() is the protocol's aether name
+		// ("noise" / "quic" / "ws" / "grpc" / "tls"), the vocabulary
+		// documented on BidiRPC.transport. Scope reads peer.crossOrigin
 		// (set during the peer-table prologue above under m.mu) without
 		// re-locking — bool reads are atomic in practice and a stale read
 		// only affects this bidi's tag for the brief reclassification
 		// window, which the histogram absorbs.
 		bidiTransport := opts.Proto.String()
-		switch bidiTransport {
-		case "websocket":
-			bidiTransport = "ws"
-		case "tls":
-			// TLS bootstrap rides the WebSocket aether adapter — group
-			// it with ws so the histogram doesn't fragment over the
-			// fallback transport.
-			bidiTransport = "ws"
-		}
 		bidiScope := bidiScopeLabel(peer, m.rt.cfg.Platform.Region())
 		rpcReopener := streams.NewReopener(opts.Session, opts.IsInitiator, rpcStreamConfig())
 		bidiRPC := newReopeningBidiRPC(rpcStream, aether.NodeID(nodeID), m.rt.rpcServer, bidiTransport, bidiScope, opts.Partition,
@@ -917,13 +907,13 @@ cleanup:
 		// *Locked: this block already holds m.mu, and sync.Mutex is not
 		// reentrant — the unlocked variant would self-deadlock.
 		sameRegionSameOrigin := m.isSameRegionSameOriginLocked(peer)
-		if stuckCt >= stallTransientThreshold && (!sameRegionSameOrigin || opts.Proto != ProtoNoiseUDP) {
+		if stuckCt >= stallTransientThreshold && (!sameRegionSameOrigin || opts.Proto != aether.ProtoNoise) {
 			m.recordDialFailure(nodeID, opts.Proto)
 			log.Printf("[AETHER] %s: session stuck on %s (grade %s, stuckCount=%d ≥ %d) — escalated to exponential dial-failure cooldown",
 				truncID(nodeID), opts.Proto, GradeForProtocol(opts.Proto), stuckCt, stallTransientThreshold)
 		} else {
 			m.recordStallCooldown(nodeID, opts.Proto)
-			if sameRegionSameOrigin && opts.Proto == ProtoNoiseUDP {
+			if sameRegionSameOrigin && opts.Proto == aether.ProtoNoise {
 				log.Printf("[AETHER] %s: same-region same-origin noise-UDP stall (stuckCount=%d) — flat cooldown only (no exponential escalation)",
 					truncID(nodeID), stuckCt)
 			} else {
@@ -1100,11 +1090,11 @@ cleanup:
 		// CloseTransportError — the chronic-fail bucket above
 		// already incremented for the same lifetime range, so the
 		// reliability tracker agrees with it.
-		key := quality.Key(nodeID, mapProtocol(opts.Proto).String())
+		key := quality.Key(nodeID, opts.Proto.String())
 		var reason quality.CloseReason
 		hasDedupReject := false
 		m.dispatchMu.RLock()
-		if rejAt := m.dedupRejectAtFor(nodeID, mapProtocol(opts.Proto).String()); !rejAt.IsZero() {
+		if rejAt := m.dedupRejectAtFor(nodeID, opts.Proto.String()); !rejAt.IsZero() {
 			// The reject record is fresh if it was stamped within
 			// the same lifetime window — i.e., at most one
 			// dedupRejectWindow ago, which matches the race
@@ -1901,7 +1891,7 @@ func (m *ConnectionManager) GetAnyMeshSession() (aether.Session, bool) {
 // ────────────────────────────────────────────────────────────────────────────
 
 // addMultipathSession registers an Aether session with the per-peer multipath manager.
-func (m *ConnectionManager) addMultipathSession(nodeID string, session aether.Session, proto Protocol) {
+func (m *ConnectionManager) addMultipathSession(nodeID string, session aether.Session, proto aether.Protocol) {
 	// Read the peer's region under the connection manager lock so the
 	// multipath path metadata can classify same-region vs cross-region
 	// vs inter-continental for quality score normalisation. Without
@@ -1970,7 +1960,7 @@ func (m *ConnectionManager) addMultipathSession(nodeID string, session aether.Se
 	// classification. AddPathQA runs AddPath's path insertion under the
 	// same lock, so the integer-Quality scheduler (WDRR) keeps working
 	// for callers that read it.
-	mgr.AddPathQA(session, mapProtocol(proto), remoteRegion)
+	mgr.AddPathQA(session, proto, remoteRegion)
 
 	// [MULTIPATH] high-signal log: every path register reveals when a
 	// peer becomes multi-pathed (e.g. ws + noise-udp) — paired with the

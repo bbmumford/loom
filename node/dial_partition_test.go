@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/noise"
 	"github.com/bbmumford/loom/core/transport/manager"
 	"github.com/bbmumford/swarm"
@@ -223,7 +223,7 @@ func TestSharedOnlyRuntimesDialUnderTheTargetsPartition(t *testing.T) {
 	if got := transportPartitionOf(bs.Conn); got != partition {
 		t.Fatalf("dialled session bound to %q, want %q", got, partition)
 	}
-	go a.DialAndAcceptMesh(a.ctx, bs.Conn, idB, "", ProtoNoiseUDP, "", "", "", dialBorrowsConnectingState)
+	go a.DialAndAcceptMesh(a.ctx, bs.Conn, idB, "", aether.ProtoNoise, "", "", "", dialBorrowsConnectingState)
 
 	waitMeshDB(t, 20*time.Second, "both ends to record the session's partition", func() bool {
 		return a.connMgr.sessionPartition(idB) == partition && b.connMgr.sessionPartition(idA) == partition

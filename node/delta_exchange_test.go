@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 )
 
@@ -129,10 +129,10 @@ func joinDeltaPeers(t *testing.T, dialler, accepter *Runtime) {
 		t.Fatal(err)
 	}
 	accepter.Go("test.accept_mesh_session", func() {
-		accepter.AcceptIncomingMeshSession(accepter.ctx, far, string(dialler.identity.NodeID), ProtoWebSocket, "", "", "", "")
+		accepter.AcceptIncomingMeshSession(accepter.ctx, far, string(dialler.identity.NodeID), aether.ProtoWebSocket, "", "", "", "")
 	})
 	dialler.Go("test.dial_mesh_session", func() {
-		dialler.DialAndAcceptMesh(dialler.ctx, near, string(accepter.identity.NodeID), "", ProtoWebSocket, "", "", "", dialBorrowsConnectingState)
+		dialler.DialAndAcceptMesh(dialler.ctx, near, string(accepter.identity.NodeID), "", aether.ProtoWebSocket, "", "", "", dialBorrowsConnectingState)
 	})
 }
 

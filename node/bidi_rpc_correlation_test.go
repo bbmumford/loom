@@ -118,7 +118,7 @@ func newBidiForTest(t *testing.T, s *bidiStream) *BidiRPC {
 	if s.block == nil {
 		s.block = make(chan struct{})
 	}
-	b := NewBidiRPC(s, aether.NodeID(testNodeIDB), NewRPCServer(nil), "websocket", "same-origin")
+	b := NewBidiRPC(s, aether.NodeID(testNodeIDB), NewRPCServer(nil), "ws", "same-origin")
 	// Release readLoop at the end of the test so it exits and closes done
 	// exactly once — b.done is owned by readLoop and closing it from a test
 	// panics with "close of closed channel" (measured: my first version did).
@@ -411,7 +411,7 @@ func TestATimedOutCallRemovesItsPendingEntry(t *testing.T) {
 // done is owned by readLoop's defer, and closing it here panics.
 func TestIsAliveFlipsWhenTheReadLoopExits(t *testing.T) {
 	s := &bidiStream{block: make(chan struct{})}
-	b := NewBidiRPC(s, aether.NodeID(testNodeIDB), NewRPCServer(nil), "websocket", "same-origin")
+	b := NewBidiRPC(s, aether.NodeID(testNodeIDB), NewRPCServer(nil), "ws", "same-origin")
 
 	if !b.IsAlive() {
 		t.Fatal("a fresh BidiRPC reports not alive")

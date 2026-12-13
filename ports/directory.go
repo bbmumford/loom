@@ -46,44 +46,19 @@ type Member struct {
 
 // ReachAddress is a typed dial candidate for a node.
 //
-// It carries BOTH the normalised form (Protocol/Address) and the producer's
-// raw form (RawProtocol/Host/Port). The raw fields are ADDITIVE — they never
-// replace the normalised ones.
+// Protocol names the transport in the one vocabulary every producer and
+// reader shares, aether.Protocol's names, so a consumer matches the name the
+// producer wrote. Address joins Host:Port, and Host and Port carry them apart
+// for a consumer that needs them so.
 //
-// 🛑 WHY THE RAW FORM EXISTS, because "we already have Address" is the
-// tempting reading: the normalisation RENAMES transports. The reach layer
-// calls the Noise transport "udp"; the mesh address table calls it
-// "noise-udp". A consumer that filters on the producer's name —
-// `forwarder.go` selects 6PN dial candidates with `Proto != "udp"` — matches
-// NOTHING against the normalised value, and the failure is silent: direct
-// dialling stops and every peer falls back to relay with no error. Address
-// likewise joins Host:Port, which a consumer needing them apart must
-// re-split.
-//
-// Scope is bounded by MEASUREMENT, not anticipation: these three fields exist
-// because 8 measured call sites needed them. A future raw field needs a
+// Scope is bounded by MEASUREMENT, not anticipation: the unjoined fields
+// exist because measured call sites needed them. A future field needs a
 // measured consumer.
 type ReachAddress struct {
-	// Protocol is the NORMALISED transport name: "noise-udp" > "ws" > "grpc" >
-	// "http", best first.
-	//
-	// 🛑 THIS VOCABULARY IS NOT THE WIRE'S, AND SAYING SO IS THE POINT.
-	// It is what SwarmDirectory derives from the
-	// Address_Transport enum. The reach layer's records — already written, and
-	// data at rest is a compatibility event with no publish event — carry a
-	// DIFFERENT vocabulary, measured across all 16 module roots:
-	//
-	//	wire (RawProtocol):  "udp" x13 · "tls" x2 · "wss" x1 · "ws" ZERO
-	//	normalised (here):   "noise-udp"    "ws"     "grpc"    "http"
-	//
-	// LADDirectory bridges the two with an explicitly-labelled COMPATIBILITY
-	// SHIM (normaliseReachProto). The shim exists because the stored records
-	// cannot be rewritten — never "fix" the producer to emit this vocabulary:
-	// old readers would meet new strings and drop them into the unknown rank,
-	// trading a fixed consumer bug for an unrecallable fleet-wide split.
-	//
-	// Match RawProtocol when you mean the producer's name; match Protocol only
-	// when you mean the normalised one.
+	// Protocol is the transport's aether.Protocol name: "noise", "quic",
+	// "ws", "grpc", "tcp" or "tls". The reach producer writes it into its
+	// records, and SwarmDirectory derives it from the Address_Transport enum
+	// through swarm.AddressProtocol; neither directory renames it.
 	Protocol string
 	Address  string
 	Scope    string // "public" / "private" / … (pex_address scope inference)
@@ -93,8 +68,8 @@ type ReachAddress struct {
 	// their slice already sorted ascending.
 	//
 	// 🛑 THE DIRECTION IS STATED HERE BECAUSE THE SIBLING SCALE IS INVERTED.
-	// node.transportPriority scores noise-udp=4 and sorts with `>`; this one
-	// scores noise-udp=0 and sorts with `<`. Both are internally consistent
+	// node.transportPriority scores noise=4 and sorts with `>`; this one
+	// scores noise=0 and sorts with `<`. Both are internally consistent
 	// and they are in different packages, so nothing catches a reader who
 	// carries the intuition across — and the failure is a silently reversed
 	// dial preference, not an error.
@@ -108,15 +83,6 @@ type ReachAddress struct {
 	NATMapping   uint8
 	NATFiltering uint8
 
-	// RawProtocol is the PRODUCER's transport name, before normalisation —
-	// "udp" from the reach layer where Protocol says "noise-udp". Compare
-	// against this, never against Protocol, when matching a producer's own
-	// vocabulary.
-	//
-	// For swarm-fed directories the producer's name IS the normalised one
-	// (the transport is an enum), so RawProtocol == Protocol there. That
-	// equality is correct, not a projection bug.
-	RawProtocol string
 	// Host and Port are the unjoined form of Address, for consumers that need
 	// them apart (6PN address parsing, per-host comparison).
 	Host string

@@ -43,7 +43,7 @@ func (c cannedReporter) ConnectedPeerCount() int             { return len(c.conn
 func TestPeerWithUnsetConnCountIsCountedAsOneNotZero(t *testing.T) {
 	e := NewMetricsExporter(MetricsExporterConfig{
 		Reporter: cannedReporter{conns: []ConnectionInfo{{
-			PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeA,
+			PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeA,
 			// ConnCount deliberately left unset.
 		}}},
 	})
@@ -52,7 +52,7 @@ func TestPeerWithUnsetConnCountIsCountedAsOneNotZero(t *testing.T) {
 	e.writeConnectionMetrics(&buf)
 	out := buf.String()
 
-	want := `mesh_connections_total{transport="websocket",grade="A"} 1`
+	want := `mesh_connections_total{transport="ws",grade="A"} 1`
 	if !strings.Contains(out, want) {
 		t.Fatalf("a CONNECTED peer with an unset ConnCount was not counted as 1 "+
 			"— it is in ActiveConnections(), so it is connected; reporting 0 "+
@@ -65,8 +65,8 @@ func TestPeerWithUnsetConnCountIsCountedAsOneNotZero(t *testing.T) {
 func TestReportedConnCountsAreSummedAndUnsetOnesAddExactlyOne(t *testing.T) {
 	e := NewMetricsExporter(MetricsExporterConfig{
 		Reporter: cannedReporter{conns: []ConnectionInfo{
-			{PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeA, ConnCount: 3},
-			{PeerNodeID: testNodeIDA, Transport: "websocket", Grade: GradeA}, // unset -> 1
+			{PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeA, ConnCount: 3},
+			{PeerNodeID: testNodeIDA, Transport: "ws", Grade: GradeA}, // unset -> 1
 		}},
 	})
 
@@ -74,7 +74,7 @@ func TestReportedConnCountsAreSummedAndUnsetOnesAddExactlyOne(t *testing.T) {
 	e.writeConnectionMetrics(&buf)
 	out := buf.String()
 
-	want := `mesh_connections_total{transport="websocket",grade="A"} 4`
+	want := `mesh_connections_total{transport="ws",grade="A"} 4`
 	if !strings.Contains(out, want) {
 		t.Fatalf("3 reported connections plus one unset peer did not total 4 — "+
 			"either the sum is being overwritten or the unset peer is adding "+
@@ -87,8 +87,8 @@ func TestReportedConnCountsAreSummedAndUnsetOnesAddExactlyOne(t *testing.T) {
 func TestConnectionsAreGroupedByTransportAndGrade(t *testing.T) {
 	e := NewMetricsExporter(MetricsExporterConfig{
 		Reporter: cannedReporter{conns: []ConnectionInfo{
-			{PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeA, ConnCount: 2},
-			{PeerNodeID: testNodeIDA, Transport: "noise-udp", Grade: GradeC, ConnCount: 5},
+			{PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeA, ConnCount: 2},
+			{PeerNodeID: testNodeIDA, Transport: "noise", Grade: GradeC, ConnCount: 5},
 		}},
 	})
 
@@ -97,8 +97,8 @@ func TestConnectionsAreGroupedByTransportAndGrade(t *testing.T) {
 	out := buf.String()
 
 	for _, want := range []string{
-		`mesh_connections_total{transport="websocket",grade="A"} 2`,
-		`mesh_connections_total{transport="noise-udp",grade="C"} 5`,
+		`mesh_connections_total{transport="ws",grade="A"} 2`,
+		`mesh_connections_total{transport="noise",grade="C"} 5`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing series %q — a transport or grade breakdown was "+

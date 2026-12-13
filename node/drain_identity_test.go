@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // closeDrainedConnection resolves the transport to cancel from
@@ -21,7 +23,7 @@ func drainRaceFixture(t *testing.T, connectedAt time.Time) (*ConnectionManager, 
 	t.Helper()
 	cancelled := false
 	tc := &transportConn{
-		protocol:    ProtoQUIC,
+		protocol:    aether.ProtoQUIC,
 		connectedAt: connectedAt,
 		cancelFunc:  func() { cancelled = true },
 	}
@@ -32,8 +34,8 @@ func drainRaceFixture(t *testing.T, connectedAt time.Time) (*ConnectionManager, 
 	m.peers["peer-a"] = &peerConn{
 		nodeID:     "peer-a",
 		state:      PeerConnected,
-		protocol:   ProtoQUIC,
-		transports: map[Protocol]*transportConn{ProtoQUIC: tc},
+		protocol:   aether.ProtoQUIC,
+		transports: map[aether.Protocol]*transportConn{aether.ProtoQUIC: tc},
 	}
 	return m, tc, &cancelled
 }
@@ -56,7 +58,7 @@ func TestADrainDoesNotCancelATransportThatReplacedItsTarget(t *testing.T) {
 		t.Error("the replacement was marked draining, so its eventual teardown will skip " +
 			"the failure counters that should record it")
 	}
-	if _, stamped := m.peers["peer-a"].drainedAt[ProtoQUIC]; stamped {
+	if _, stamped := m.peers["peer-a"].drainedAt[aether.ProtoQUIC]; stamped {
 		t.Error("a re-dial suppression window was written for a transport that was never " +
 			"drained, so scanAndConnect will not re-dial this protocol for 5 minutes")
 	}
@@ -79,7 +81,7 @@ func TestADrainStillCancelsTheTransportItWasStartedFor(t *testing.T) {
 		t.Error("the drained transport was not marked draining, so its cleanup counts a " +
 			"voluntary scale-down as a chronic path failure")
 	}
-	if _, stamped := m.peers["peer-a"].drainedAt[ProtoQUIC]; !stamped {
+	if _, stamped := m.peers["peer-a"].drainedAt[aether.ProtoQUIC]; !stamped {
 		t.Error("no re-dial suppression was recorded, so scanAndConnect immediately " +
 			"redials the connection the scaler just drained")
 	}

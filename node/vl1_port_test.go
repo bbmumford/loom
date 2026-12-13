@@ -81,7 +81,7 @@ func TestTheNoiseUDPAdvertCarriesTheBoundPort(t *testing.T) {
 
 	n := 0
 	for _, a := range si.Publisher.Addresses() {
-		if a.Transport != swarmpb.Address_NOISE_UDP {
+		if a.Transport != swarmpb.Address_NOISE {
 			continue
 		}
 		n++

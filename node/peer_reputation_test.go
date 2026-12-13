@@ -35,7 +35,7 @@ import (
 func repEvent(peer, reason string, grade Grade, ago time.Duration) ConnectionEvent {
 	return ConnectionEvent{
 		PeerNodeID: peer, Reason: reason, NewGrade: grade,
-		Transport: "websocket", Timestamp: time.Now().Add(-ago),
+		Transport: "ws", Timestamp: time.Now().Add(-ago),
 	}
 }
 

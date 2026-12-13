@@ -307,27 +307,18 @@ func nodeSetEqual(a, b []ports.NodeID) bool {
 	return true
 }
 
-// reachSetEqual compares the NORMALISED form only.
-//
-// 🛑 DO NOT ADD RawProtocol/Host/Port TO THIS KEY. The raw tier is the
-// PRODUCER's vocabulary by definition, and the two sides have different
-// producers: the reach layer says "udp" where swarm's enum says "noise-udp"
-// for the same logical address. Including it would make cross-implementation
-// parity permanently unachievable — the same category error as comparing
-// fingerprints across record models (see CompareFingerprints), and it would
-// fail in the direction that looks like a real divergence.
-//
-// Normalisation is exactly what makes the two comparable; that is its job
-// here, and carrying the raw form alongside is what keeps consumers from
-// having to bypass the port.
+// reachSetEqual compares each address's transport name, joined address, scope
+// and rank. Host and Port are Address unjoined, so the key leaves them out.
+// Both directories name the transport by its aether name, so the same logical
+// address carries the same Protocol on either side.
 func reachSetEqual(a, b []ports.ReachAddress) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	// 🛑 Priority IS PART OF THE KEY; without it the comparison is blind to
-	// rank disagreement. The two implementations derive the rank by different
-	// routes — SwarmDirectory from the Address_Transport enum, LADDirectory
-	// by normalising the reach layer's string — so they can disagree on the
+	// rank disagreement. The two implementations derive the rank from
+	// different records — SwarmDirectory from the Address_Transport enum,
+	// LADDirectory from the reach layer's string — so they can disagree on the
 	// rank of an address they otherwise describe identically. Both then sort
 	// ascending on it, which means a disagreement here reorders the dial
 	// candidates while every other field matches.

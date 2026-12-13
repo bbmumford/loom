@@ -54,7 +54,7 @@ func convergeFixture(t *testing.T, nodeID, service string, withReach bool) (*Con
 	if withReach {
 		rb, _ := json.Marshal(lad.ReachRecord{
 			NodeID: nodeID, UpdatedAt: time.Now(),
-			Addresses: []lad.ReachAddress{{Host: "203.0.113.9", Port: 443, Proto: "wss", Scope: "public"}},
+			Addresses: []lad.ReachAddress{{Host: "203.0.113.9", Port: 443, Proto: "ws", Scope: "public"}},
 		})
 		if err := c.Apply(lad.Record{
 			Topic: lad.TopicReach, NodeID: nodeID, Body: rb, Timestamp: time.Now(),

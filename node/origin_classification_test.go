@@ -61,7 +61,7 @@ func TestExtractOriginPrefixCharacterisation(t *testing.T) {
 func TestIsCrossOriginCharacterisation(t *testing.T) {
 	const ourOrigin = "0:1234"
 	priv := func(host string) lad.ReachAddress {
-		return lad.ReachAddress{Host: host, Port: 41641, Proto: "udp", Scope: "private"}
+		return lad.ReachAddress{Host: host, Port: 41641, Proto: "noise", Scope: "private"}
 	}
 	pub := func(host string) lad.ReachAddress {
 		return lad.ReachAddress{Host: host, Port: 443, Proto: "ws", Scope: "public"}
@@ -209,7 +209,7 @@ func TestCrossRegionAndCrossOriginDefaultInOppositeDirections(t *testing.T) {
 // misclassified cross-origin peer's noise dials fail on every retry.
 func TestIsCrossOriginLockedFallsBackToCross(t *testing.T) {
 	priv6PN := []lad.ReachAddress{
-		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 	}
 
 	t.Run("unknown peer -> CROSS", func(t *testing.T) {
@@ -259,7 +259,7 @@ func TestComputeCrossOriginUsesExistingPeerAddressesFirst(t *testing.T) {
 	// A peer we already know, holding a SAME-origin 6PN address, and NO runtime
 	// at all — so a LAD lookup would nil-deref if the fast path did not win.
 	m.peers[testNodeIDA] = &peerConn{nodeID: testNodeIDA, addresses: []lad.ReachAddress{
-		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 	}}
 	if m.rt != nil {
 		t.Fatal("premise wrong: this case needs NO runtime, so only the fast path can answer")
@@ -272,7 +272,7 @@ func TestComputeCrossOriginUsesExistingPeerAddressesFirst(t *testing.T) {
 
 	// Same fixture, FOREIGN origin: the fast path must still answer, oppositely.
 	m.peers[testNodeIDB] = &peerConn{nodeID: testNodeIDB, addresses: []lad.ReachAddress{
-		{Host: "fdaa:0:9999:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:9999:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 	}}
 	if !m.computeCrossOriginForNode(testNodeIDB) {
 		t.Fatal("a peer in a FOREIGN org was classified same-origin — a private " +
@@ -309,7 +309,7 @@ func TestComputeCrossOriginFallsBackToTheReachCache(t *testing.T) {
 
 	body, err := json.Marshal(lad.ReachRecord{
 		NodeID:    testNodeIDA,
-		Addresses: []lad.ReachAddress{{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"}},
+		Addresses: []lad.ReachAddress{{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"}},
 	})
 	if err != nil {
 		t.Fatal(err)

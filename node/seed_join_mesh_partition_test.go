@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	rpcscope "github.com/bbmumford/loom/pkg/rpc/scope"
 	swarmpb "github.com/bbmumford/swarm/proto/pb"
 	"google.golang.org/protobuf/proto"
@@ -52,7 +53,7 @@ func TestAJoinerHoldingTheMeshPartitionAndAnotherJoinsUnderTheMeshPartition(t *t
 	if got := transportPartitionOf(j.Conn); got != "orbtr" {
 		t.Errorf("the joined stream is bound to %q, want %q", got, "orbtr")
 	}
-	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
+	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", aether.ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
 
 	for {
 		resp, handled, err := joiner.ConnManager().CallViaBidi(ctx, string(seed.NodeID()), typedPrincipalRequest())
@@ -118,7 +119,7 @@ func TestAJoinerHoldingOnePartitionAndNotTheMeshsJoinsUnderItsOwn(t *testing.T) 
 	if got := transportPartitionOf(j.Conn); got != "p-relay" {
 		t.Fatalf("the joined stream is bound to %q, want %q", got, "p-relay")
 	}
-	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
+	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", aether.ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
 	for {
 		seedSide := seed.ConnManager().sessionPartition(string(joiner.NodeID()))
 		joinerSide := joiner.ConnManager().sessionPartition(string(seed.NodeID()))

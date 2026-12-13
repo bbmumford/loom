@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 )
 
@@ -32,7 +32,7 @@ func connectWireTestRuntimes(t *testing.T, a, b *Runtime, portB int) (sa, sb aet
 	if !ok {
 		t.Fatalf("dial returned %T", conn)
 	}
-	go a.DialAndAcceptMesh(a.ctx, bs.Conn, idB, "", ProtoNoiseUDP, "", "", "", dialBorrowsConnectingState)
+	go a.DialAndAcceptMesh(a.ctx, bs.Conn, idB, "", aether.ProtoNoise, "", "", "", dialBorrowsConnectingState)
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		_, okA := a.connMgr.GetBidiRPC(idB)

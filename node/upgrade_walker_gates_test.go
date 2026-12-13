@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 )
 
@@ -59,7 +60,7 @@ func stablePeer(now time.Time) *peerConn {
 		nodeID:          testNodeIDB,
 		state:           PeerConnected,
 		lastConnectedAt: now.Add(-10 * time.Minute),
-		protocol:        ProtoWebSocket, // GradeC -> real headroom to upgrade
+		protocol:        aether.ProtoWebSocket, // GradeC -> real headroom to upgrade
 		addresses: []lad.ReachAddress{
 			// Tier 1: a public, non-udp hostname resolves for WS/gRPC/noise
 			// upgrades without needing a populated DirectoryCache.

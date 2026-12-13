@@ -51,10 +51,10 @@ func requireNonVacuous(t *testing.T, got []localInterfaceAddress) {
 func TestTheNoiseUDPEnumIsTheValueThePublisherAccepts(t *testing.T) {
 	got := swarmpbAddressNoiseUDP()
 
-	if got != swarmpb.Address_NOISE_UDP {
+	if got != swarmpb.Address_NOISE {
 		t.Errorf("swarmpbAddressNoiseUDP() = %v, want %v — interface-derived "+
 			"candidates would be advertised under the wrong transport",
-			got, swarmpb.Address_NOISE_UDP)
+			got, swarmpb.Address_NOISE)
 	}
 	// The independently-fatal half: whatever it returns must not be the zero
 	// value, because that is the one AdvertiseLocalAddress throws away.
@@ -193,8 +193,8 @@ func TestAdvertiseLocalInterfacesPublishesEveryEnumeratedAddress(t *testing.T) {
 			t.Errorf("enumerated host %q was never advertised", want.Host)
 			continue
 		}
-		if a.Transport != swarmpb.Address_NOISE_UDP {
-			t.Errorf("%s advertised with transport %v, want NOISE_UDP", want.Host, a.Transport)
+		if a.Transport != swarmpb.Address_NOISE {
+			t.Errorf("%s advertised with transport %v, want NOISE", want.Host, a.Transport)
 		}
 		if a.Port != uint32(port) {
 			t.Errorf("%s advertised on port %d, want %d — the candidate points at a "+

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/rpc/pb"
 	ladcache "github.com/bbmumford/ledger/cache"
 	"github.com/bbmumford/loom/directory"
@@ -424,7 +424,7 @@ func TestALargeEndpointsRecordIsPublished(t *testing.T) {
 // so a grade A peer of the role is what this reports for a namespaced operation.
 func TestBestGradeToHandlerFindsThePeersOfTheOperationsRole(t *testing.T) {
 	m := advertManager(t, nil)
-	gradePeer(m, testNodeIDB, ProtoWebSocket, GradeA)
+	gradePeer(m, testNodeIDB, aether.ProtoWebSocket, GradeA)
 	cache := ladcache.NewDirectoryCache()
 	rt := bridgeTestRuntime(t)
 	n := &stubSwarmNode{}

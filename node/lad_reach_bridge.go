@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/nat"
 	lad "github.com/bbmumford/ledger"
 	ladcache "github.com/bbmumford/ledger/cache"
@@ -259,32 +260,23 @@ func bridgeReachFromSwarm(rt *Runtime, node swarm.Node, cache *ladcache.Director
 	}
 }
 
-// addressProtoToReach maps the swarm Address_Transport enum to the
-// proto string consumers expect on lad.ReachAddress.
-//
-// NOISE_UDP MUST map to "udp" (not "noise-udp"). Every downstream
-// consumer that filters reach addresses by transport — forwarder.go
-// noise-UDP hairpin filter, peer_connections.go cross-origin
-// classification, bestAddress public-UDP filter — keys on a.Proto == "udp".
-// Emitting "noise-udp" silently breaks all three filters; UDP-direct dial
-// to peers of another origin stops working and traffic falls back to
-// WS-relay.
 // reachAddrsFromPB converts a PeerRecord's addresses into reach addresses,
-// SKIPPING any whose transport does not map to a dialable proto.
+// naming each transport by its aether name (swarm.AddressProtocol), the name
+// every reader of lad.ReachAddress.Proto keys on, and SKIPPING any whose
+// transport names no protocol.
 //
 // 🛑 THE SKIP IS THE POINT. Address_UNKNOWN is
 // the ZERO VALUE of Address_Transport (= 0), so any Address whose Transport
 // field is simply unset — a partially-populated message, an older or newer
-// producer, a hand-built record — reaches addressProtoToReach's default and
-// yields "".
+// producer, a hand-built record — is aether.ProtoUnknown.
 //
-// Appending it would produce a reach address with an EMPTY Proto: undialable
-// by every path (each keys on "udp"/"wss"/…), yet stored in the signed reach
+// Appending it would produce a reach address named "unknown": undialable by
+// every path (each keys on a protocol's name), yet stored in the signed reach
 // record, counted among the peer's addresses, and reported as reach data.
 // Nothing would error, and the peer would appear to have addresses while
 // having no usable one.
 //
-// The sibling resyncStalePeerAddresses skips on `proto == ""` as well, so
+// The sibling resyncStalePeerAddresses skips an unknown protocol as well, so
 // both paths treat the same malformed input the same way.
 //
 // The skip is LOGGED rather than silent, because "the record had entries we
@@ -297,15 +289,15 @@ func reachAddrsFromPB(nodeID string, in []*swarmpb.Address) []lad.ReachAddress {
 		if a == nil {
 			continue
 		}
-		proto := addressProtoToReach(a.Transport)
-		if proto == "" {
+		proto := swarm.AddressProtocol(a.Transport)
+		if proto == aether.ProtoUnknown {
 			skipped++
 			continue
 		}
 		out = append(out, lad.ReachAddress{
 			Host:  a.Host,
 			Port:  int(a.Port),
-			Proto: proto,
+			Proto: proto.String(),
 			Scope: a.Scope,
 		})
 	}
@@ -314,19 +306,4 @@ func reachAddrsFromPB(nodeID string, in []*swarmpb.Address) []lad.ReachAddress {
 			"(Address_UNKNOWN or an enum value this build does not know)", truncID(nodeID), skipped)
 	}
 	return out
-}
-
-func addressProtoToReach(t swarmpb.Address_Transport) string {
-	switch t {
-	case swarmpb.Address_NOISE_UDP:
-		return "udp"
-	case swarmpb.Address_WEBSOCKET:
-		return "wss"
-	case swarmpb.Address_GRPC:
-		return "grpc"
-	case swarmpb.Address_HTTP:
-		return "https"
-	default:
-		return ""
-	}
 }

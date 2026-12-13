@@ -5,7 +5,11 @@
 
 package node
 
-import "testing"
+import (
+	"testing"
+
+	aether "github.com/ORBTR/aether"
+)
 
 // The dial sites credit recordDialSuccess as soon as dialWithProtocol returns a
 // conn — connectPeer and dialAdditionalPath both do — which clears the
@@ -38,18 +42,18 @@ func TestAHandshakeFailureDebitsTheDialLadderThatTheTransportSuccessCleared(t *t
 	m := trackedManager()
 
 	// The transport dial succeeded, so the ladder was cleared.
-	m.recordDialSuccess(testNodeIDA, ProtoWebSocket)
-	if m.dialIsSuppressed(testNodeIDA, ProtoWebSocket) {
+	m.recordDialSuccess(testNodeIDA, aether.ProtoWebSocket)
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoWebSocket) {
 		t.Fatal("fixture wrong: the path is suppressed before the handshake even ran, so " +
 			"this test cannot observe a debit")
 	}
 
 	// Enough handshake failures to escalate past the suppression threshold.
 	for i := 0; i < 8; i++ {
-		m.recordDialFailure(testNodeIDA, ProtoWebSocket)
+		m.recordDialFailure(testNodeIDA, aether.ProtoWebSocket)
 	}
 
-	if !m.dialIsSuppressed(testNodeIDA, ProtoWebSocket) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoWebSocket) {
 		t.Error("repeated handshake failures left the path unsuppressed — a peer that " +
 			"accepts connections and never completes a session is re-dialled at the base " +
 			"delay forever, because only the transport-layer success is recorded")
@@ -61,9 +65,9 @@ func TestAHandshakeFailureDebitsTheDialLadderThatTheTransportSuccessCleared(t *t
 func TestASuccessfulPathIsNotSuppressed(t *testing.T) {
 	m := trackedManager()
 
-	m.recordDialSuccess(testNodeIDA, ProtoWebSocket)
+	m.recordDialSuccess(testNodeIDA, aether.ProtoWebSocket)
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoWebSocket) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoWebSocket) {
 		t.Error("a path that dialled and handshook successfully is suppressed — the debit " +
 			"is firing on the success path and healthy transports are being taken out")
 	}
@@ -76,10 +80,10 @@ func TestAHandshakeFailureDoesNotSuppressASiblingProtocol(t *testing.T) {
 	m := trackedManager()
 
 	for i := 0; i < 8; i++ {
-		m.recordDialFailure(testNodeIDA, ProtoWebSocket)
+		m.recordDialFailure(testNodeIDA, aether.ProtoWebSocket)
 	}
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Error("failing the WebSocket handshake suppressed noise-udp to the same peer — " +
 			"one broken transport takes out a transport that never failed")
 	}

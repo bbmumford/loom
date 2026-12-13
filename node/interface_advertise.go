@@ -29,7 +29,7 @@ var (
 // here purely for symmetry with other Address_TRANSPORT references in
 // swarm_integration.go.
 func swarmpbAddressNoiseUDP() swarmpb.Address_Transport {
-	return swarmpb.Address_NOISE_UDP
+	return swarmpb.Address_NOISE
 }
 
 // localInterfaceAddresses enumerates every routable interface address on

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 	ladcache "github.com/bbmumford/ledger/cache"
 )
@@ -199,28 +200,14 @@ func TestAStaleLatencyRecordStillYieldsAUsableHop(t *testing.T) {
 
 // The ranker fails CLOSED on peer-supplied transport labels: an unrecognised
 // label must not be graded as though it named a good transport, because the
-// label arrives from the peer and the grade decides the hop.
-//
-// MEASURED BEFORE (throwaway probe, values printed not inferred):
-//
-//	GradeA = 4 (best) … GradeF = 0 (worst); ProtoNoiseUDP == 0 == Protocol's ZERO
-//	VALUE, and ParseProtocol's default returned it, so "" · "gossip-tls" ·
-//	"route" · "garbage" all graded 4 — the BEST grade — while honest "wss"/"tls"
-//	graded 2. Since `Transport` is `omitempty` (ledger/types.go:261), ABSENT is
-//	the ordinary wire case: a peer that published nothing outranked a peer that
-//	published honestly. An incentive inversion on hostile input.
-//
-// The fix is two separable pieces, and this test pins both plus the boundary
-// between them:
-//
-//	(a) "gossip-tls" — a DOCUMENTED value of that field — joined the label set,
-//	    so it now grades C like the rest of its transport class, everywhere.
-//	(b) At the RANKING SITE ONLY, an unrecognised or absent label grades WORST.
-//	    ParseProtocol's lossy default is deliberately UNCHANGED: five other
-//	    callers depend on it and flipping it is a package-wide policy change.
+// label arrives from the peer and the grade decides the hop. `Transport` is
+// `omitempty` on the latency record, so ABSENT is the ordinary wire case: a
+// peer that publishes nothing never outranks a peer that publishes honestly.
+// A spelling aether.Protocol does not write, the names once read as aliases
+// included, is unrecognised like any other, and every protocol grades as the
+// transport design's table says: the TLS bootstrap with WebSocket and TCP at C.
 func TestTheRankerGradesUnparseableTransportsWorstNotBest(t *testing.T) {
-	// (b) Ranking-local: unknown and absent labels fail closed.
-	for _, transport := range []string{"", "route", "garbage", "  "} {
+	for _, transport := range []string{"", "route", "garbage", "  ", "gossip-tls", "wss", "noise-udp", "vl1"} {
 		if got := remoteTransportGradeForRanking(transport); got != GradeF {
 			t.Errorf("remoteTransportGradeForRanking(%q) = %d, want GradeF (%d) — a "+
 				"peer that publishes an unparseable transport outranks one that "+
@@ -228,48 +215,24 @@ func TestTheRankerGradesUnparseableTransportsWorstNotBest(t *testing.T) {
 				transport, got, GradeF)
 		}
 	}
-
-	// Honest labels are unaffected, including (a)'s new one.
 	for _, tc := range []struct {
 		transport string
 		want      Grade
 	}{
-		{"noise-udp", GradeA},
+		{"noise", GradeA},
 		{"quic", GradeB},
-		{"wss", GradeC},
+		{"grpc", GradeB},
+		{"ws", GradeC},
 		{"tls", GradeC},
-		{"gossip-tls", GradeC}, // (a): was GradeA before the fix
+		{"tcp", GradeC},
 	} {
 		if got := remoteTransportGradeForRanking(tc.transport); got != tc.want {
 			t.Errorf("remoteTransportGradeForRanking(%q) = %d, want %d",
 				tc.transport, got, tc.want)
 		}
 	}
-
-	// (a) is NOT ranking-local — it fixes the label set itself, so the shared
-	// ParseProtocol path sees it too. This is what makes health_evaluator.go:344
-	// inherit the correction for free.
-	if got := GradeForProtocol(ParseProtocol("gossip-tls")); got != GradeC {
-		t.Errorf("GradeForProtocol(ParseProtocol(\"gossip-tls\")) = %d, want GradeC "+
-			"(%d) — the shared path still misgrades a documented transport value",
-			got, GradeC)
-	}
-
-	// The scope boundary, pinned deliberately: ParseProtocol's default stays
-	// lossy for genuinely unknown labels, because its other non-test callers
-	// depend on that default. If this assertion fails, a ranking-local fix has
-	// been widened into a package-wide grading-policy change.
-	if got := GradeForProtocol(ParseProtocol("garbage")); got != GradeA {
-		t.Errorf("ParseProtocol's default now grades %d for an unknown label, not "+
-			"GradeA (%d) — the ranking-local fix has leaked into the shared "+
-			"mapping its other callers depend on.", got, GradeA)
-	}
-
-	// GradeForProtocol's defensive `default: GradeF` arm remains unreachable via
-	// ParseProtocol (it only returns the five named constants). The ranker names
-	// GradeF directly rather than relying on that arm; the arm stays in place.
-	if GradeForProtocol(Protocol(99)) != GradeF {
-		t.Error("the defensive default arm no longer yields GradeF")
+	if GradeForProtocol(aether.ProtoUnknown) != GradeF || GradeForProtocol(aether.Protocol(99)) != GradeF {
+		t.Error("an unknown protocol does not grade F")
 	}
 }
 

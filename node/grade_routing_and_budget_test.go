@@ -8,6 +8,8 @@ package node
 import (
 	"context"
 	"testing"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Covers the grade→protocol map and the connection budget gate:
@@ -43,9 +45,9 @@ func TestProtocolForGradeDefaultArmReturnsADialableProtocolForNoConnection(t *te
 	// comment says the arm "shouldn't be reached for A/B routing", and no live
 	// caller reaches it. This pins what would happen if one ever did.
 	got := ProtocolForGrade(GradeF)
-	if got != ProtoWebSocket {
+	if got != aether.ProtoWebSocket {
 		t.Fatalf("premise changed: ProtocolForGrade(GradeF) = %v, not %v — "+
-			"re-read the guard coupling below before trusting it", got, ProtoWebSocket)
+			"re-read the guard coupling below before trusting it", got, aether.ProtoWebSocket)
 	}
 	if GradeForProtocol(got) == GradeF {
 		t.Fatal("premise wrong: the default arm round-trips, so there is no " +

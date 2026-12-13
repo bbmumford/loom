@@ -8,6 +8,8 @@ package node
 import (
 	"context"
 	"testing"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // AcceptMeshConnection's cleanup for a standby path that dies while the peer's
@@ -29,13 +31,13 @@ func TestADyingStandbyLeavesThePrimaryAndDispatchAsTheyAre(t *testing.T) {
 	if !m.registerMeshSession(ctx, testNodeIDB, primary, true) {
 		t.Fatal("premise wrong: the primary was refused")
 	}
-	m.addMultipathSession(testNodeIDB, primary, ProtoNoiseUDP)
+	m.addMultipathSession(testNodeIDB, primary, aether.ProtoNoise)
 	t.Cleanup(func() { m.removeMultipathSession(testNodeIDB, primary) })
 
 	standby := wsSession()
 	if err := m.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
 		NodeID:      testNodeIDB,
-		Proto:       ProtoWebSocket,
+		Proto:       aether.ProtoWebSocket,
 		Session:     standby,
 		IsInitiator: true,
 	}); err != nil {

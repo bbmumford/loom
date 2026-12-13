@@ -11,7 +11,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/multipath"
 	"github.com/ORBTR/aether/quality"
 )
@@ -45,7 +45,7 @@ var errLocalDialState = errors.New("dial precondition unmet on this node")
 //
 // The repetition gate reuses walkerStalls via bumpConsecutiveStalls, which is
 // per-(peer, proto) and is cleared on success — see recordDialSuccess.
-func (m *ConnectionManager) recordDialOutcome(peerID string, proto Protocol, err error) {
+func (m *ConnectionManager) recordDialOutcome(peerID string, proto aether.Protocol, err error) {
 	if errors.Is(err, errLocalDialState) {
 		dbgPeers.Printf("%s: %s dial failed on a LOCAL precondition (%v) — no cooldown recorded, "+
 			"the peer is not implicated", truncID(peerID), proto, err)
@@ -130,33 +130,12 @@ func (m *ConnectionManager) installEnsureKDialFn(mgr *multipath.Manager, nodeID 
 // the next one instead. The dead path itself will be resurrected by
 // the manager's probe loop when its session-level Ping
 // confirms recovery.
-func pathProtos(mgr *multipath.Manager) map[Protocol]struct{} {
-	out := make(map[Protocol]struct{})
+func pathProtos(mgr *multipath.Manager) map[aether.Protocol]struct{} {
+	out := make(map[aether.Protocol]struct{})
 	for _, proto := range mgr.AllProtocolsRepresented() {
-		out[unmapProtocol(proto)] = struct{}{}
+		out[proto] = struct{}{}
 	}
 	return out
-}
-
-// unmapProtocol is the inverse of mapProtocol — converts an aether
-// transport protocol back to the node Protocol type. Both are
-// numeric enums but defined in separate packages so the cast isn't
-// implicit.
-func unmapProtocol(p aether.Protocol) Protocol {
-	switch p {
-	case aether.ProtoNoise:
-		return ProtoNoiseUDP
-	case aether.ProtoQUIC:
-		return ProtoQUIC
-	case aether.ProtoWebSocket:
-		return ProtoWebSocket
-	case aether.ProtoGRPC:
-		return ProtoGRPC
-	case aether.ProtoTCP:
-		return ProtoTLS
-	default:
-		return ProtoNoiseUDP
-	}
 }
 
 // refreshEnsureKTargets walks the multipath managers and re-applies
@@ -270,7 +249,7 @@ func (m *ConnectionManager) dialAdditionalPath(ctx context.Context, mgr *multipa
 	if hasDispSnap && dispSnap != nil && !dispSnap.IsClosed() {
 		dispGrade = SessionGrade(dispSnap)
 	}
-	var chosen Protocol
+	var chosen aether.Protocol
 	var found bool
 	peerNodeID := peer.nodeID
 	for _, proto := range protocolOrder {
@@ -315,7 +294,7 @@ func (m *ConnectionManager) dialAdditionalPath(ctx context.Context, mgr *multipa
 	// Consult dedup-reject ONLY for the proto about to be dialled. A
 	// nodeID-keyed lookup blanket-blocks every protocol for the cooldown window
 	// when any single proto has a recent reject.
-	dedupRejectedAt := m.dedupRejectAtFor(nodeID, mapProtocol(chosen).String())
+	dedupRejectedAt := m.dedupRejectAtFor(nodeID, chosen.String())
 	m.dispatchMu.RUnlock()
 
 	// Dedup-reject back-off — the non-churning half of the fix. If
@@ -351,7 +330,7 @@ func (m *ConnectionManager) dialAdditionalPath(ctx context.Context, mgr *multipa
 		// success the punched session is registered asynchronously, the
 		// same as a normal dial; the EnsureK loop sees the new path on
 		// its next pass. On failure the peer keeps its existing path.
-		if chosen == ProtoNoiseUDP && hasDisp && !m.rt.cfg.VL1.HolePunchDisabled {
+		if chosen == aether.ProtoNoise && hasDisp && !m.rt.cfg.VL1.HolePunchDisabled {
 			if m.attemptHolePunch(ctx, peerNodeID, peerRegion) {
 				return nil, 0, peerRegion, nil
 			}
@@ -397,15 +376,12 @@ func defaultQualityWeights() quality.Weights {
 // tryDial, recordDialFailure, recordStallCooldown and recordDialSuccess — so
 // the key space is symmetric by construction.
 //
-// 🔴 KEYED ON THE NODE PROTOCOL, NOT THE ADAPTER IT SELECTS. mapProtocol exists
-// to pick a transport adapter and deliberately folds ProtoTLS onto
-// aether.ProtoWebSocket because both ride the same reliable-stream adapter.
-// That is right for choosing an adapter and wrong for identity: keyed on the
-// adapter, a TLS bootstrap failure put WebSocket into cooldown for the same
-// peer and vice versa, so one broken transport suppressed dials on a transport
-// that had not failed. Protocol.String() is injective, so each dial path
-// carries its own back-off.
-func dialKeyFor(peerID string, proto Protocol) string {
+// 🔴 KEYED ON THE PROTOCOL, ONE KEY PER DIAL PATH. The TLS bootstrap and the
+// WebSocket path both ride the TCP-family adapter, yet aether.ProtoTLS and
+// aether.ProtoWebSocket are distinct and Protocol.String() is injective, so a
+// TLS bootstrap failure never puts WebSocket into cooldown for the same peer or
+// the reverse: each dial path carries its own back-off.
+func dialKeyFor(peerID string, proto aether.Protocol) string {
 	return quality.Key(peerID, proto.String())
 }
 
@@ -414,7 +390,7 @@ func dialKeyFor(peerID string, proto Protocol) string {
 // observability, dashboards, and dual-checks. Sites that are about to
 // actually attempt a dial must call tryDial instead, which consumes an
 // opportunistic-probe slot.
-func (m *ConnectionManager) dialIsSuppressed(peerID string, proto Protocol) bool {
+func (m *ConnectionManager) dialIsSuppressed(peerID string, proto aether.Protocol) bool {
 	if m.sticky.suppressed(dialKeyFor(peerID, proto)) {
 		return true
 	}
@@ -432,7 +408,7 @@ func (m *ConnectionManager) dialIsSuppressed(peerID string, proto Protocol) bool
 // probe slot is wasted on a non-dialing check. Companion to
 // dialIsSuppressed (which is the pure predicate form). A pair the sticky
 // memory holds is refused outright, before any probe slot is taken.
-func (m *ConnectionManager) tryDial(peerID string, proto Protocol) bool {
+func (m *ConnectionManager) tryDial(peerID string, proto aether.Protocol) bool {
 	if m.sticky.suppressed(dialKeyFor(peerID, proto)) {
 		return false
 	}
@@ -445,7 +421,7 @@ func (m *ConnectionManager) tryDial(peerID string, proto Protocol) bool {
 // recordDialFailure increments the dial failure counter and sets a
 // cooldown for the (peer, transport) pair. The tracker handles the
 // cooldown growth schedule (30s → 1m → 2m → 4m → ... → 10m cap).
-func (m *ConnectionManager) recordDialFailure(peerID string, proto Protocol) {
+func (m *ConnectionManager) recordDialFailure(peerID string, proto aether.Protocol) {
 	if m.qualityTracker == nil {
 		return
 	}
@@ -479,7 +455,7 @@ const stallTransientThreshold = 3
 // 20 s tick once the cooldown expires, so a path that recovers comes
 // back into rotation quickly. RecordCooldown preserves any longer
 // in-flight cooldown so this never shortens a real failure cooldown.
-func (m *ConnectionManager) recordStallCooldown(peerID string, proto Protocol) {
+func (m *ConnectionManager) recordStallCooldown(peerID string, proto aether.Protocol) {
 	if m.qualityTracker == nil {
 		return
 	}
@@ -488,7 +464,7 @@ func (m *ConnectionManager) recordStallCooldown(peerID string, proto Protocol) {
 
 // recordDialSuccess clears the failure counter and cooldown for the
 // (peer, transport) pair after a successful handshake.
-func (m *ConnectionManager) recordDialSuccess(peerID string, proto Protocol) {
+func (m *ConnectionManager) recordDialSuccess(peerID string, proto aether.Protocol) {
 	// The repetition gate in recordDialOutcome counts CONSECUTIVE failures, so
 	// a success has to clear it or the gate latches: after enough cumulative
 	// failures over a peer's lifetime every subsequent single error would jump

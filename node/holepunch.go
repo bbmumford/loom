@@ -302,7 +302,7 @@ func (m *ConnectionManager) attemptHolePunch(ctx context.Context, nodeID, peerRe
 		return false
 	}
 
-	m.recordDialSuccess(nodeID, ProtoNoiseUDP)
+	m.recordDialSuccess(nodeID, aether.ProtoNoise)
 	bootstrapHost := ""
 	m.mu.Lock()
 	if peer, ok := m.peers[nodeID]; ok {
@@ -317,7 +317,7 @@ func (m *ConnectionManager) attemptHolePunch(ctx context.Context, nodeID, peerRe
 	// ephemeral dial ctx (which runEnsure cancels the instant attemptHolePunch
 	// returns) — otherwise the freshly hole-punched path is torn down at its
 	// first OpenStream, silently defeating coordinated NAT traversal.
-	go m.rt.DialAndAcceptMesh(m.rt.ctx, baseConn.Conn, nodeID, peerRegion, ProtoNoiseUDP, bootstrapHost, serviceName, "", dialBorrowsConnectingState)
+	go m.rt.DialAndAcceptMesh(m.rt.ctx, baseConn.Conn, nodeID, peerRegion, aether.ProtoNoise, bootstrapHost, serviceName, "", dialBorrowsConnectingState)
 	log.Printf("[multipath-dial] %s: hole-punch established noise-UDP path", truncID(nodeID))
 	return true
 }

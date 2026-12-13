@@ -49,7 +49,7 @@ func eventLogFixture(t *testing.T, events ...ConnectionEvent) *ConnectionScaler 
 func connEvent(reason string, age time.Duration) ConnectionEvent {
 	return ConnectionEvent{
 		PeerNodeID: testNodeIDB,
-		Transport:  "websocket",
+		Transport:  "ws",
 		Reason:     reason,
 		Timestamp:  time.Now().Add(-age),
 	}

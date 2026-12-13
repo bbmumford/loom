@@ -35,7 +35,7 @@ func recorded(t *testing.T, d ...time.Duration) *RPCServer {
 	t.Helper()
 	s := NewRPCServer(nil)
 	for _, dur := range d {
-		s.RecordBidiLatency("noise-udp", "same-origin", dur)
+		s.RecordBidiLatency("noise", "same-origin", dur)
 	}
 	return s
 }
@@ -77,7 +77,7 @@ func TestARecordedSampleReachesTheReaderWithItsTagSplit(t *testing.T) {
 			"the recorder and the reader are not sharing a registry, so every "+
 			"OBS-7 key stays absent no matter how much traffic flows", len(got))
 	}
-	if got[0].Transport != "noise-udp" || got[0].Scope != "same-origin" {
+	if got[0].Transport != "noise" || got[0].Scope != "same-origin" {
 		t.Fatalf("tag = (%q, %q), want (noise-udp, same-origin) — the "+
 			"'<transport>|<scope>' key is not being split, so every MeshMetrics "+
 			"key is mislabelled", got[0].Transport, got[0].Scope)
@@ -96,7 +96,7 @@ func TestARecordedSampleReachesTheReaderWithItsTagSplit(t *testing.T) {
 // inject a 30s sample, which pins the success p99 at the deadline value.
 func TestTimeoutSamplesStayOutOfTheSuccessHistogram(t *testing.T) {
 	s := NewRPCServer(nil)
-	s.RecordBidiTimeout("websocket", "cross-origin", 30*time.Second)
+	s.RecordBidiTimeout("ws", "cross-origin", 30*time.Second)
 
 	if got := s.BidiLatencySnapshots(); len(got) != 0 {
 		t.Fatalf("a TIMEOUT sample appeared in the success histogram (%+v) — "+
@@ -105,12 +105,12 @@ func TestTimeoutSamplesStayOutOfTheSuccessHistogram(t *testing.T) {
 			got)
 	}
 	timeouts := s.BidiTimeoutSnapshots()
-	if len(timeouts) != 1 || timeouts[0].Transport != "websocket" {
+	if len(timeouts) != 1 || timeouts[0].Transport != "ws" {
 		t.Fatalf("BidiTimeoutSnapshots = %+v, want one websocket entry", timeouts)
 	}
 
 	// And the reverse direction: a success must not land in the timeout series.
-	s.RecordBidiLatency("websocket", "cross-origin", time.Millisecond)
+	s.RecordBidiLatency("ws", "cross-origin", time.Millisecond)
 	if got := s.BidiTimeoutSnapshots(); len(got) != 1 {
 		t.Fatalf("BidiTimeoutSnapshots = %d after recording a SUCCESS, want 1 — "+
 			"the two registries are the same one", len(got))
@@ -122,12 +122,12 @@ func TestTimeoutSamplesStayOutOfTheSuccessHistogram(t *testing.T) {
 // marshal / send / wait MeshMetrics keys, so a swap mislabels all three.
 func TestThePhaseRegistriesAreDistinctAndReturnedInOrder(t *testing.T) {
 	s := NewRPCServer(nil)
-	s.RecordBidiPhaseMarshal("noise-udp", "same-origin", 1*time.Millisecond)
-	s.RecordBidiPhaseSend("noise-udp", "same-origin", 2*time.Millisecond)
-	s.RecordBidiPhaseSend("noise-udp", "same-origin", 2*time.Millisecond)
-	s.RecordBidiPhaseWait("noise-udp", "same-origin", 3*time.Millisecond)
-	s.RecordBidiPhaseWait("noise-udp", "same-origin", 3*time.Millisecond)
-	s.RecordBidiPhaseWait("noise-udp", "same-origin", 3*time.Millisecond)
+	s.RecordBidiPhaseMarshal("noise", "same-origin", 1*time.Millisecond)
+	s.RecordBidiPhaseSend("noise", "same-origin", 2*time.Millisecond)
+	s.RecordBidiPhaseSend("noise", "same-origin", 2*time.Millisecond)
+	s.RecordBidiPhaseWait("noise", "same-origin", 3*time.Millisecond)
+	s.RecordBidiPhaseWait("noise", "same-origin", 3*time.Millisecond)
+	s.RecordBidiPhaseWait("noise", "same-origin", 3*time.Millisecond)
 
 	marshal, send, wait := s.BidiPhaseSnapshots()
 	for name, got := range map[string][]bidiLatencySnapshot{
@@ -301,7 +301,7 @@ func TestAnExistingBucketWithZeroSamplesIsSkippedByBothReaders(t *testing.T) {
 	// Positive control: the same buckets DO appear once they carry a sample, so
 	// the assertions above are about the zero-sample case and not about a
 	// reader that ignores the map entirely.
-	s.RecordBidiLatency("noise-udp", "same-origin", time.Millisecond)
+	s.RecordBidiLatency("noise", "same-origin", time.Millisecond)
 	s.dispatchLatency.Record("quiet.Handler", time.Millisecond, true)
 	if len(s.BidiLatencySnapshots()) != 1 || len(s.DispatchLatencyTopN(20)) != 1 {
 		t.Fatalf("after recording one sample each: bidi=%d dispatch=%d, want 1/1 "+

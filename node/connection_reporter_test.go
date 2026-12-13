@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 )
 
 // Covers the connection reporter: snapshotLiveSessions, ActiveConnections,
@@ -41,7 +41,7 @@ func reporterFixture(liveProto aether.Protocol, liveRTT time.Duration, closed bo
 	p := &peerConn{
 		nodeID:        testNodeIDB,
 		state:         PeerConnected,
-		protocol:      ProtoNoiseUDP, // collapsed field: the most recent INSTALL
+		protocol:      aether.ProtoNoise, // collapsed field: the most recent INSTALL
 		lastRTT:       500 * time.Millisecond,
 		isMuxed:       true,
 		peerRegion:    "syd",
@@ -69,10 +69,10 @@ func TestActiveConnectionsReportsTheLiveSessionNotTheLastInstall(t *testing.T) {
 	const liveRTT = 12 * time.Millisecond
 	m, p := reporterFixture(aether.ProtoWebSocket, liveRTT, false)
 
-	if p.protocol != ProtoNoiseUDP {
+	if p.protocol != aether.ProtoNoise {
 		t.Fatal("premise wrong: the collapsed field is not noise-udp")
 	}
-	if GradeForProtocol(ProtoNoiseUDP) == GradeForProtocol(ProtoWebSocket) {
+	if GradeForProtocol(aether.ProtoNoise) == GradeForProtocol(aether.ProtoWebSocket) {
 		t.Fatal("premise wrong: the two transports share a grade, so the Grade " +
 			"assertion below could not distinguish them")
 	}
@@ -83,16 +83,16 @@ func TestActiveConnectionsReportsTheLiveSessionNotTheLastInstall(t *testing.T) {
 		t.Fatalf("ActiveConnections returned %d entries, want 1", len(conns))
 	}
 	ci := conns[0]
-	if ci.Transport != ProtoWebSocket.String() {
+	if ci.Transport != aether.ProtoWebSocket.String() {
 		t.Fatalf("Transport = %q, want %q — the topology view is reporting the "+
 			"most recent INSTALL instead of the transport actually carrying "+
-			"traffic", ci.Transport, ProtoWebSocket.String())
+			"traffic", ci.Transport, aether.ProtoWebSocket.String())
 	}
-	if ci.Grade != GradeForProtocol(ProtoWebSocket) {
+	if ci.Grade != GradeForProtocol(aether.ProtoWebSocket) {
 		t.Fatalf("Grade = %v, want %v — Grade is being derived from the "+
 			"collapsed peer field rather than from the overridden transport, so "+
 			"the view claims a path quality the data plane does not have",
-			ci.Grade, GradeForProtocol(ProtoWebSocket))
+			ci.Grade, GradeForProtocol(aether.ProtoWebSocket))
 	}
 	if ci.RTT != liveRTT {
 		t.Fatalf("RTT = %v, want the live session's %v — latency is reported "+
@@ -113,9 +113,9 @@ func TestAClosedSessionDoesNotOverrideThePeerView(t *testing.T) {
 			"CLOSED session is still a connected peer and must be reported",
 			len(conns))
 	}
-	if conns[0].Transport != ProtoNoiseUDP.String() {
+	if conns[0].Transport != aether.ProtoNoise.String() {
 		t.Fatalf("Transport = %q, want the collapsed %q — a CLOSED session was "+
-			"used as the live view", conns[0].Transport, ProtoNoiseUDP.String())
+			"used as the live view", conns[0].Transport, aether.ProtoNoise.String())
 	}
 }
 
@@ -155,13 +155,13 @@ func TestConnectionToMatchesTheActiveConnectionsViewAndMissesCleanly(t *testing.
 	if !ok {
 		t.Fatal("ConnectionTo did not find a connected peer")
 	}
-	if ci.Transport != ProtoWebSocket.String() || ci.Grade != GradeForProtocol(ProtoWebSocket) || ci.RTT != liveRTT {
+	if ci.Transport != aether.ProtoWebSocket.String() || ci.Grade != GradeForProtocol(aether.ProtoWebSocket) || ci.RTT != liveRTT {
 		t.Fatalf("ConnectionTo view = {%s %v %v}, want {%s %v %v} — the "+
 			"single-peer path does not apply the live-session override that "+
 			"ActiveConnections does, so the router and the topology view "+
 			"disagree about the same peer",
 			ci.Transport, ci.Grade, ci.RTT,
-			ProtoWebSocket.String(), GradeForProtocol(ProtoWebSocket), liveRTT)
+			aether.ProtoWebSocket.String(), GradeForProtocol(aether.ProtoWebSocket), liveRTT)
 	}
 
 	// The two paths must agree, since consumers mix them freely.
@@ -198,7 +198,7 @@ func TestPurposeTracksIsMuxed(t *testing.T) {
 // the reporter is called from monitoring endpoints that can hit a node at any
 // point in its lifecycle.
 func TestReporterToleratesNoSessionsAtAll(t *testing.T) {
-	p := &peerConn{nodeID: testNodeIDB, state: PeerConnected, protocol: ProtoGRPC}
+	p := &peerConn{nodeID: testNodeIDB, state: PeerConnected, protocol: aether.ProtoGRPC}
 	m := &ConnectionManager{peers: map[string]*peerConn{testNodeIDB: p}} // meshSessions nil
 	r := NewConnectionReporter(m)
 
@@ -207,8 +207,8 @@ func TestReporterToleratesNoSessionsAtAll(t *testing.T) {
 		t.Fatalf("ActiveConnections returned %d with no sessions registered, "+
 			"want 1 — a peer known to the table is still reportable", len(conns))
 	}
-	if conns[0].Transport != ProtoGRPC.String() {
-		t.Fatalf("Transport = %q, want the collapsed %q", conns[0].Transport, ProtoGRPC.String())
+	if conns[0].Transport != aether.ProtoGRPC.String() {
+		t.Fatalf("Transport = %q, want the collapsed %q", conns[0].Transport, aether.ProtoGRPC.String())
 	}
 	if _, ok := r.ConnectionTo(testNodeIDB); !ok {
 		t.Fatal("ConnectionTo failed with a nil session map")

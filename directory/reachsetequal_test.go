@@ -28,7 +28,7 @@ func reachAddr(proto, addr, scope string, prio int) ports.ReachAddress {
 
 func TestReachSetEqualDiscriminatesOnPriority(t *testing.T) {
 	base := []ports.ReachAddress{
-		reachAddr("noise-udp", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
+		reachAddr("noise", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
 		reachAddr("ws", "203.0.113.7:443", "public", 1),
 	}
 	// Identical in protocol, address and scope; only the rank of the ws
@@ -36,7 +36,7 @@ func TestReachSetEqualDiscriminatesOnPriority(t *testing.T) {
 	// directories that would dial the peer over different transports
 	// would report full parity.
 	ranked := []ports.ReachAddress{
-		reachAddr("noise-udp", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
+		reachAddr("noise", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
 		reachAddr("ws", "203.0.113.7:443", "public", 7),
 	}
 
@@ -52,7 +52,7 @@ func TestReachSetEqualDiscriminatesOnPriority(t *testing.T) {
 	// always disagrees.
 	same := []ports.ReachAddress{
 		reachAddr("ws", "203.0.113.7:443", "public", 1),
-		reachAddr("noise-udp", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
+		reachAddr("noise", "[fdaa:0:1234:a7b::2]:41641", "private", 0),
 	}
 	if !reachSetEqual(base, same) {
 		t.Fatal("control failed: reachSetEqual denies parity for equal sets " +

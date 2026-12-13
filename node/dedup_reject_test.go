@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // COVERAGE of dedupRejectAtFor (dedup_reject.go:53), which was 0.0%, plus the
@@ -19,14 +21,11 @@ import (
 // read/write key mismatch, and the dedup never fires at all. Both failures are
 // silent — one shows up as an unreachable peer, the other as a dial loop.
 //
-// 🔑 READ AND WRITE MUST AGREE ON THE KEY, AND THEY DO — MEASURED. Writers use
-// session.Protocol.String (mesh_connection.go:1464, :1510); readers use
-// mapProtocol(nodeProto).String (:1239, multipath_dial.go:325). Both land on
-// the AETHER-layer string, so the table is self-consistent. Worth stating
-// explicitly because it is the OPPOSITE choice from RecordPathSuccess, which
-// deliberately keys at the NODE layer (see path_score_keying_test.go) — two
-// neighbouring tables, two different protocol namespaces, and nothing in
-// either file names the other.
+// 🔑 READ AND WRITE MUST AGREE ON THE KEY, AND THEY DO. Writers use
+// session.Protocol().String(); readers use the dialled protocol's String()
+// (mesh_connection.go, multipath_dial.go). Both are the protocol's aether name,
+// the same namespace RecordPathSuccess keys on (see path_score_keying_test.go),
+// so the table is self-consistent and one protocol has one key everywhere.
 
 func dedupFixture() *ConnectionManager {
 	return &ConnectionManager{dedupRejectAt: map[string]time.Time{}}
@@ -39,54 +38,36 @@ func TestARejectOnOneProtocolDoesNotSuppressAnother(t *testing.T) {
 	m := dedupFixture()
 	const peer = "peer-a"
 
-	m.recordDedupRejectLocked(peer, mapProtocol(ProtoWebSocket).String())
+	m.recordDedupRejectLocked(peer, aether.ProtoWebSocket.String())
 
-	if m.dedupRejectAtFor(peer, mapProtocol(ProtoWebSocket).String()).IsZero() {
+	if m.dedupRejectAtFor(peer, aether.ProtoWebSocket.String()).IsZero() {
 		t.Fatal("fixture wrong: the websocket reject was not recorded, so this test " +
 			"cannot distinguish per-protocol keying from no keying at all")
 	}
-	if got := m.dedupRejectAtFor(peer, mapProtocol(ProtoNoiseUDP).String()); !got.IsZero() {
+	if got := m.dedupRejectAtFor(peer, aether.ProtoNoise.String()); !got.IsZero() {
 		t.Errorf("a websocket reject also suppressed noise-udp (stamped %v) — this is the "+
 			"pre-L3-#11 behaviour, where one protocol's reject blanket-blocks upgrade "+
 			"dials on every other for the full cooldown", got)
 	}
 }
 
-// 🔴 THE SAME ROOT CAUSE, IN A SECOND TABLE — CHARACTERISATION, NOT APPROVAL.
-//
-// already pinned this collapse for the DIAL-COOLDOWN ladder
-// (TestTLSAndWebSocketCurrentlyShareOneCooldownLadder in
-// dial_suppression_test.go): mapProtocol is an ADAPTER-selection mapping that
-// folds ProtoTLS onto aether.ProtoWebSocket because "TLS uses same adapter as
-// WS", and using it as a KEY-space mapping merges two distinct protocols.
-//
-// 🔑 THIS FILE ESTABLISHES IT IS NOT ONE TABLE'S QUIRK. The dedup-reject table
-// is a SEPARATE map with separate call sites, and it inherits the identical
-// collapse from the identical cause. Two independent suppression mechanisms —
-// dial cooldown and dedup reject — both fold TLS bootstrap into WebSocket, so
-// a TLS failure suppresses WebSocket twice over, by two paths that do not know
-// about each other. A characterisation of one table reads as a quirk; two
-// instances of one cause is a pattern, and it is the pattern that justifies
-// fixing mapProtocol's use as a key rather than patching either table.
-//
-// TODO: the fix is a key-space decision spanning both tables, for the
-// design to make; this test pins the current merge until then.
-func TestTheDedupTableInheritsTheSameTLSWebSocketMergeAsTheCooldownLadder(t *testing.T) {
-	tlsTag := mapProtocol(ProtoTLS).String()
-	wsTag := mapProtocol(ProtoWebSocket).String()
-
-	if tlsTag != wsTag {
-		t.Fatalf("ProtoTLS (%q) and ProtoWebSocket (%q) no longer share a dedup tag — "+
-			"that is very likely the FIX; update this test and its twin in "+
-			"dial_suppression_test.go deliberately, and see ", tlsTag, wsTag)
+// The TLS bootstrap and the WebSocket path ride the same TCP-family adapter but
+// are distinct protocols with distinct names, so a dedup reject on the
+// bootstrap leaves WebSocket dials to the same peer unsuppressed, as the dial
+// cooldown ladder does (dial_suppression_test.go).
+func TestATLSBootstrapRejectDoesNotSuppressWebSocket(t *testing.T) {
+	tlsTag := aether.ProtoTLS.String()
+	wsTag := aether.ProtoWebSocket.String()
+	if tlsTag == wsTag {
+		t.Fatalf("ProtoTLS and ProtoWebSocket share the dedup tag %q", tlsTag)
 	}
-
-	// The consequence, exercised rather than inferred from the tags alone.
 	m := dedupFixture()
 	m.recordDedupRejectLocked("peer-a", tlsTag)
-	if m.dedupRejectAtFor("peer-a", wsTag).IsZero() {
-		t.Fatal("premise wrong: the shared tag did not actually transfer suppression " +
-			"from TLS to WebSocket in the dedup table")
+	if m.dedupRejectAtFor("peer-a", tlsTag).IsZero() {
+		t.Fatal("fixture wrong: the TLS bootstrap reject was not recorded")
+	}
+	if got := m.dedupRejectAtFor("peer-a", wsTag); !got.IsZero() {
+		t.Errorf("a TLS bootstrap reject suppressed WebSocket (stamped %v)", got)
 	}
 }
 
@@ -96,11 +77,11 @@ func TestTheDedupTableInheritsTheSameTLSWebSocketMergeAsTheCooldownLadder(t *tes
 func TestASuccessfulRegistrationClearsEveryProtocolForThatPeer(t *testing.T) {
 	m := dedupFixture()
 	const peer = "peer-a"
-	for _, p := range []Protocol{ProtoNoiseUDP, ProtoQUIC, ProtoWebSocket, ProtoGRPC} {
-		m.recordDedupRejectLocked(peer, mapProtocol(p).String())
+	for _, p := range []aether.Protocol{aether.ProtoNoise, aether.ProtoQUIC, aether.ProtoWebSocket, aether.ProtoGRPC, aether.ProtoTLS} {
+		m.recordDedupRejectLocked(peer, p.String())
 	}
-	if len(m.dedupRejectAt) != 4 {
-		t.Fatalf("fixture wrong: %d entries, want 4 distinct protocol buckets", len(m.dedupRejectAt))
+	if len(m.dedupRejectAt) != 5 {
+		t.Fatalf("fixture wrong: %d entries, want 5 distinct protocol buckets", len(m.dedupRejectAt))
 	}
 
 	m.clearDedupRejectAllForPeer(peer)

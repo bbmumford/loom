@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Rebalance decides scale-down and SelectForDrain decides what to drain, and
@@ -18,7 +20,7 @@ import (
 // transports map is what a drain can act on. Both are now read from the
 // drainable population.
 
-func rebalancePeer(t *testing.T, connCount int, live ...Protocol) *ConnectionManager {
+func rebalancePeer(t *testing.T, connCount int, live ...aether.Protocol) *ConnectionManager {
 	t.Helper()
 	m := &ConnectionManager{peers: map[string]*peerConn{}, budget: DefaultConnectionBudget()}
 	m.rt = &Runtime{}
@@ -27,9 +29,9 @@ func rebalancePeer(t *testing.T, connCount int, live ...Protocol) *ConnectionMan
 		nodeID:          "peer-a",
 		state:           PeerConnected,
 		connCount:       connCount,
-		protocol:        ProtoWebSocket,
+		protocol:        aether.ProtoWebSocket,
 		lastConnectedAt: time.Now().Add(-time.Hour),
-		transports:      map[Protocol]*transportConn{},
+		transports:      map[aether.Protocol]*transportConn{},
 	}
 	for _, proto := range live {
 		p.transports[proto] = &transportConn{
@@ -47,7 +49,7 @@ func rebalancePeer(t *testing.T, connCount int, live ...Protocol) *ConnectionMan
 // per-peer budget was quietly exceeded. Three live Grade-C transports against a
 // budget that wants fewer must produce drain candidates.
 func TestExcessLiveTransportsAreDrainedEvenWhenConnCountLooksInBudget(t *testing.T) {
-	m := rebalancePeer(t, 1, ProtoWebSocket, ProtoTLS, ProtoGRPC) // connCount lies low
+	m := rebalancePeer(t, 1, aether.ProtoWebSocket, aether.ProtoTLS, aether.ProtoGRPC) // connCount lies low
 	got := m.scaler.Rebalance()
 
 	if len(got) == 0 {
@@ -62,7 +64,7 @@ func TestExcessLiveTransportsAreDrainedEvenWhenConnCountLooksInBudget(t *testing
 // that drained unconditionally would satisfy it while destroying every peer's
 // connectivity. A peer inside its budget must produce no candidates.
 func TestAPeerWithinItsBudgetIsNotDrained(t *testing.T) {
-	m := rebalancePeer(t, 1, ProtoWebSocket)
+	m := rebalancePeer(t, 1, aether.ProtoWebSocket)
 	if got := m.scaler.Rebalance(); len(got) != 0 {
 		t.Errorf("%d drain candidates for a peer with a single transport — the scaler is "+
 			"draining peers that are not over budget", len(got))
@@ -80,7 +82,7 @@ func TestAPeerWithinItsBudgetIsNotDrained(t *testing.T) {
 // peer's OTHER transports too, so the discriminating assertion is that a peer
 // with a Grade-A path yields no candidates at all.
 func TestAPeerWithAnyGradeATransportIsSkippedEntirely(t *testing.T) {
-	m := rebalancePeer(t, 5, ProtoNoiseUDP, ProtoWebSocket, ProtoTLS, ProtoGRPC)
+	m := rebalancePeer(t, 5, aether.ProtoNoise, aether.ProtoWebSocket, aether.ProtoTLS, aether.ProtoGRPC)
 
 	got := m.scaler.Rebalance()
 
@@ -94,12 +96,12 @@ func TestAPeerWithAnyGradeATransportIsSkippedEntirely(t *testing.T) {
 // Dormant transports are excluded from the drainable population by
 // connectionInfoPerTransport, so they must not make a peer look over budget.
 func TestDormantTransportsDoNotTriggerAScaleDown(t *testing.T) {
-	m := rebalancePeer(t, 1, ProtoWebSocket)
-	m.peers["peer-a"].transports[ProtoTLS] = &transportConn{
-		protocol: ProtoTLS, grade: GradeC, connectedAt: time.Now(), isDormant: true,
+	m := rebalancePeer(t, 1, aether.ProtoWebSocket)
+	m.peers["peer-a"].transports[aether.ProtoTLS] = &transportConn{
+		protocol: aether.ProtoTLS, grade: GradeC, connectedAt: time.Now(), isDormant: true,
 	}
-	m.peers["peer-a"].transports[ProtoGRPC] = &transportConn{
-		protocol: ProtoGRPC, grade: GradeB, connectedAt: time.Now(), isDormant: true,
+	m.peers["peer-a"].transports[aether.ProtoGRPC] = &transportConn{
+		protocol: aether.ProtoGRPC, grade: GradeB, connectedAt: time.Now(), isDormant: true,
 	}
 
 	if got := m.scaler.Rebalance(); len(got) != 0 {

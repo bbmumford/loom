@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 )
 
@@ -20,12 +20,12 @@ import (
 // seed's join proof and provedTLSDial, and the gRPC dial builds under the ID as a
 // stated label.
 func TestDialedPeerID_OnlyADialThatProvesTheKeySharesThePeersRoom(t *testing.T) {
-	want := map[Protocol]meshPeerID{
-		ProtoNoiseUDP:  provedPeerID,
-		ProtoQUIC:      provedPeerID,
-		ProtoWebSocket: provedPeerID,
-		ProtoTLS:       provedPeerID,
-		ProtoGRPC:      statedPeerID,
+	want := map[aether.Protocol]meshPeerID{
+		aether.ProtoNoise:     provedPeerID,
+		aether.ProtoQUIC:      provedPeerID,
+		aether.ProtoWebSocket: provedPeerID,
+		aether.ProtoTLS:       provedPeerID,
+		aether.ProtoGRPC:      statedPeerID,
 	}
 	for _, proto := range protocolOrder {
 		w, ok := want[proto]

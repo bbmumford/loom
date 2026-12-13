@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 	ladcache "github.com/bbmumford/ledger/cache"
 )
@@ -350,23 +351,13 @@ func (e *meshHealthEvaluator) evaluate() {
 				continue
 			}
 			// lat.Transport is a peer-supplied label off a gossiped latency
-			// record. ParseProtocol discards its ok flag and returns
-			// ProtoNoiseUDP for anything it does not recognise, which
-			// GradeForProtocol scores GradeA — the best grade — so an
-			// unrecognised label outranks every correctly-labelled transport in
-			// the max-selection below. This node publishes "unknown" itself for
-			// a transport it could not name (publishPeerLatencies), so the label that
-			// grades best is one that carries no information at all.
-			//
-			// Strict parse, fail closed: an unrecognised label grades F and
-			// cannot win the selection. Liveness is unaffected — svcConnected is
-			// still set, because a record existing is evidence of an edge
-			// regardless of how its transport is spelled.
-			proto, known := ParseProtocolStrict(lat.Transport)
-			latGrade := GradeF
-			if known {
-				latGrade = GradeForProtocol(proto)
-			}
+			// record. aether.ParseProtocol reads only the names aether.Protocol
+			// writes, and anything else is ProtoUnknown, which GradeForProtocol
+			// grades F, so an unrecognised label cannot win the max-selection
+			// below. Liveness is unaffected — svcConnected is still set, because
+			// a record existing is evidence of an edge regardless of how its
+			// transport is spelled.
+			latGrade := GradeForProtocol(aether.ParseProtocol(lat.Transport))
 			if best, ok := svcBestGrade[svcName]; !ok || latGrade > best {
 				svcBestGrade[svcName] = latGrade
 			}

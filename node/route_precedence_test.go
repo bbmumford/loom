@@ -40,7 +40,7 @@ func TestARouteEngineCandidateOutranksTheStrongestHeuristicOne(t *testing.T) {
 	f := &runtimeForwarder{rt: &Runtime{}}
 
 	got := rankCandidates(f, []nextHopCandidate{
-		{nodeID: "lad-peer", transport: "noise-udp", rttMs: 5},
+		{nodeID: "lad-peer", transport: "noise", rttMs: 5},
 		{nodeID: "route-peer", transport: "", rttMs: 900, fromRoute: true},
 	})
 
@@ -75,8 +75,8 @@ func TestHeuristicCandidatesKeepTheirTransportGradeOrder(t *testing.T) {
 	f := &runtimeForwarder{rt: &Runtime{}}
 
 	got := rankCandidates(f, []nextHopCandidate{
-		{nodeID: "websocket-peer", transport: "websocket", age: time.Second},
-		{nodeID: "noise-peer", transport: "noise-udp", age: time.Second},
+		{nodeID: "websocket-peer", transport: "ws", age: time.Second},
+		{nodeID: "noise-peer", transport: "noise", age: time.Second},
 	})
 
 	if got[0].nodeID != "noise-peer" {

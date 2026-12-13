@@ -83,7 +83,7 @@ func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
 			t.Errorf("advertised a PUBLIC-scoped candidate %q with no public "+
 				"hostname or IP available — that address cannot be reached", a.Host)
 		}
-		if a.Transport != swarmpb.Address_NOISE_UDP {
+		if a.Transport != swarmpb.Address_NOISE {
 			t.Errorf("%s advertised as %v; with no public DNS name only the "+
 				"noise-UDP candidates are valid (the 443 entries need a name for "+
 				"TLS validation)", a.Host, a.Transport)
@@ -105,11 +105,11 @@ func TestAPublicNodeStillAdvertisesItsPublicEntry(t *testing.T) {
 	var sawPublicUDP, sawWS, sawHTTP bool
 	for _, a := range si.Publisher.Addresses() {
 		switch {
-		case a.Transport == swarmpb.Address_NOISE_UDP && a.Host == "node.example.test":
+		case a.Transport == swarmpb.Address_NOISE && a.Host == "node.example.test":
 			sawPublicUDP = true
-		case a.Transport == swarmpb.Address_WEBSOCKET:
+		case a.Transport == swarmpb.Address_WS:
 			sawWS = true
-		case a.Transport == swarmpb.Address_HTTP:
+		case a.Transport == swarmpb.Address_TLS:
 			sawHTTP = true
 		}
 	}
@@ -135,7 +135,7 @@ func TestNoUDPListenerMeansNoNoiseUDPCandidates(t *testing.T) {
 	rt.advertiseSwarmListeners(si)
 
 	for _, a := range si.Publisher.Addresses() {
-		if a.Transport == swarmpb.Address_NOISE_UDP {
+		if a.Transport == swarmpb.Address_NOISE {
 			t.Errorf("advertised noise-UDP candidate %s:%d with no UDP listener bound",
 				a.Host, a.Port)
 		}

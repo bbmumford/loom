@@ -8,6 +8,8 @@ package node
 import (
 	"context"
 	"testing"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // COVERAGE of AcceptMeshConnection's REJECT path.
@@ -65,7 +67,7 @@ func TestRejectedAcceptLeavesNoStubPeerEntry(t *testing.T) {
 
 	err := m.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
 		NodeID:      testNodeIDB,
-		Proto:       ProtoWebSocket,
+		Proto:       aether.ProtoWebSocket,
 		Session:     wsSession(),
 		IsInitiator: true,
 	})
@@ -111,7 +113,7 @@ func TestRejectedAcceptRestoresAnExistingPeersProtocolAndCounters(t *testing.T) 
 	m.mu.Lock()
 	m.peers[testNodeIDB] = &peerConn{
 		nodeID:    testNodeIDB,
-		protocol:  ProtoNoiseUDP,
+		protocol:  aether.ProtoNoise,
 		state:     PeerConnected,
 		connCount: priorConnCount,
 	}
@@ -121,7 +123,7 @@ func TestRejectedAcceptRestoresAnExistingPeersProtocolAndCounters(t *testing.T) 
 	// restore is visible as the wrong protocol rather than as no change.
 	err := m.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
 		NodeID:      testNodeIDB,
-		Proto:       ProtoWebSocket,
+		Proto:       aether.ProtoWebSocket,
 		Session:     wsSession(),
 		IsInitiator: true,
 	})
@@ -137,11 +139,11 @@ func TestRejectedAcceptRestoresAnExistingPeersProtocolAndCounters(t *testing.T) 
 			"stub cleanup is firing on the peerExisted branch and is dropping " +
 			"peers that have live transports of their own")
 	}
-	if peer.protocol != ProtoNoiseUDP {
+	if peer.protocol != aether.ProtoNoise {
 		t.Fatalf("peer.protocol = %v after the rejection, want the pre-existing "+
 			"%v — the scaler, drain guards and topology display now believe the "+
 			"peer is on the protocol we just REFUSED",
-			peer.protocol, ProtoNoiseUDP)
+			peer.protocol, aether.ProtoNoise)
 	}
 	if peer.connCount != priorConnCount {
 		t.Fatalf("connCount = %d, want %d. Each rejection leaks one unit; under "+
@@ -149,7 +151,7 @@ func TestRejectedAcceptRestoresAnExistingPeersProtocolAndCounters(t *testing.T) 
 			"chases phantom connections it can never drain",
 			peer.connCount, priorConnCount)
 	}
-	if _, leaked := peer.transports[ProtoWebSocket]; leaked {
+	if _, leaked := peer.transports[aether.ProtoWebSocket]; leaked {
 		t.Fatal("the rejected session's transport was left in peer.transports — " +
 			"diagnostics and scan-loop gates now see a path that does not exist")
 	}
@@ -194,7 +196,7 @@ func TestRejectedAcceptDoesNotReleaseABudgetSlotItNeverAcquired(t *testing.T) {
 
 	err := m.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
 		NodeID:      testNodeIDB,
-		Proto:       ProtoWebSocket,
+		Proto:       aether.ProtoWebSocket,
 		Session:     wsSession(),
 		IsInitiator: true,
 	})

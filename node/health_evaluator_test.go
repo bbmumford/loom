@@ -75,7 +75,7 @@ func reportFor(t *testing.T, e *meshHealthEvaluator) *ServiceHealthReport {
 // cross-origin nodes can only ever use Grade C.
 func TestDirectConnectionIsHealthyEvenAtTheLowestUsableGrade(t *testing.T) {
 	e := evaluatorFor(t, snapWith(t), nil,
-		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeC, ConnCount: 1})
+		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeC, ConnCount: 1})
 
 	h := reportFor(t, e)
 	if h.MeshStatus != "healthy" {
@@ -196,7 +196,7 @@ func TestMemberWithNoResolvableServiceNameIsSkipped(t *testing.T) {
 // healthy: the process is reachable and not serving.
 func TestMeshHealthyButHTTPFailingIsDegraded(t *testing.T) {
 	e := evaluatorFor(t, snapWith(t), map[string]string{evalSvc: "major_outage"},
-		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeA, ConnCount: 1})
+		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeA, ConnCount: 1})
 
 	h := reportFor(t, e)
 	if h.CombinedStatus != "degraded" {
@@ -432,7 +432,7 @@ func TestNilNodeToServiceResolverDoesNotPanic(t *testing.T) {
 func TestPlainConstructorWithoutADirectoryStillEvaluates(t *testing.T) {
 	e := NewHealthEvaluator(
 		cannedReporter{conns: []ConnectionInfo{{
-			PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeB, ConnCount: 2,
+			PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeB, ConnCount: 2,
 		}}},
 		func() map[string]string { return map[string]string{evalSvc: "operational"} },
 		func() map[string]string { return map[string]string{testNodeIDB: evalSvc} },
@@ -460,7 +460,7 @@ func TestPlainConstructorWithoutADirectoryStillEvaluates(t *testing.T) {
 func TestLatencyRecordsGradeAServiceWeHaveNoConnectionTo(t *testing.T) {
 	snap := snapWith(t)
 	snap.Latency = []lad.LatencyRecord{{
-		FromNode: "some-other-node", ToNode: testNodeIDB, Transport: "websocket",
+		FromNode: "some-other-node", ToNode: testNodeIDB, Transport: "ws",
 	}}
 
 	h := reportFor(t, evaluatorFor(t, snap, nil)) // no local connections at all
@@ -524,7 +524,7 @@ func TestConnectingServiceAppendsAnHTTPFaultWhenPresent(t *testing.T) {
 // half of the cross-repo contract whose fallback is pinned above.
 func TestMeshStatusReturnsTheCachedVerdict(t *testing.T) {
 	e := evaluatorFor(t, snapWith(t), nil,
-		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "websocket", Grade: GradeA, ConnCount: 1})
+		ConnectionInfo{PeerNodeID: testNodeIDB, Transport: "ws", Grade: GradeA, ConnCount: 1})
 
 	if got := e.MeshStatus(evalSvc); got != "healthy" {
 		t.Fatalf("MeshStatus = %q for a directly connected service, want "+

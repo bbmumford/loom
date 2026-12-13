@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 func TestParseSaturationTags(t *testing.T) {
@@ -67,7 +69,7 @@ func livePeer(crossOrigin bool, until int64, read time.Time) *peerConn {
 	p := &peerConn{
 		state:       PeerConnected,
 		crossOrigin: crossOrigin,
-		transports:  map[Protocol]*transportConn{ProtoWebSocket: {protocol: ProtoWebSocket, grade: GradeC}},
+		transports:  map[aether.Protocol]*transportConn{aether.ProtoWebSocket: {protocol: aether.ProtoWebSocket, grade: GradeC}},
 	}
 	p.readBackoffHint(true, until, read)
 	return p
@@ -91,7 +93,7 @@ func TestPeerWantsBackoff(t *testing.T) {
 	noPath := &peerConn{crossOrigin: true}
 	noPath.readBackoffHint(true, fresh, now)
 	dormantOnly := livePeer(true, fresh, now)
-	dormantOnly.transports[ProtoWebSocket].isDormant = true
+	dormantOnly.transports[aether.ProtoWebSocket].isDormant = true
 	// restamping is a peer whose first hint this node read at the given
 	// instant and that has published a new deadline every 20 seconds since,
 	// so its run of hints is unbroken up to now.
@@ -107,7 +109,7 @@ func TestPeerWantsBackoff(t *testing.T) {
 		state:            PeerConnected,
 		peerSaturated:    true,
 		peerBackoffUntil: fresh,
-		transports:       map[Protocol]*transportConn{ProtoWebSocket: {protocol: ProtoWebSocket, grade: GradeC}},
+		transports:       map[aether.Protocol]*transportConn{aether.ProtoWebSocket: {protocol: aether.ProtoWebSocket, grade: GradeC}},
 	}
 
 	for _, tc := range []struct {
@@ -163,7 +165,7 @@ func TestTheBackoffMetricCountsOnlyLiveHints(t *testing.T) {
 func TestAPeerThatKeepsRestampingItsDeadlineIsBackedOffForABoundedTime(t *testing.T) {
 	start := time.Now()
 	m := walkerManager(t)
-	p := activePeer(start, ProtoWebSocket)
+	p := activePeer(start, aether.ProtoWebSocket)
 	m.peers[p.nodeID] = p
 
 	for elapsed := time.Duration(0); elapsed <= 3*saturationBackoffMaxEffect; elapsed += 20 * time.Second {
@@ -273,7 +275,7 @@ func TestScanAndConnectReadsAPeersBackoffHint(t *testing.T) {
 	until := time.Now().Add(saturationBackoffTTL / 2).Unix()
 	candidates := func(nodeID string) []DialCandidate {
 		return []DialCandidate{{
-			NodeID: nodeID, Transport: "websocket", Host: "peer.example.com", Port: 443, Scope: "public",
+			NodeID: nodeID, Transport: "ws", Host: "peer.example.com", Port: 443, Scope: "public",
 			Saturated: true, BackoffUntil: until,
 		}}
 	}
@@ -283,7 +285,7 @@ func TestScanAndConnectReadsAPeersBackoffHint(t *testing.T) {
 			nodeID:         held,
 			state:          PeerConnected,
 			outboundDialed: true,
-			transports:     map[Protocol]*transportConn{ProtoWebSocket: {protocol: ProtoWebSocket, grade: GradeC}},
+			transports:     map[aether.Protocol]*transportConn{aether.ProtoWebSocket: {protocol: aether.ProtoWebSocket, grade: GradeC}},
 		}},
 		rt: &Runtime{swarm: &SwarmIntegration{AddressTable: &AddressTable{byNode: map[string][]DialCandidate{
 			held:  candidates(held),

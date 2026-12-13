@@ -42,7 +42,7 @@ func walkerTestManager(t *testing.T, cands map[string][]DialCandidate) *Connecti
 	}
 }
 
-// stalePeer is a connected peer holding only a WS address — no "udp"
+// stalePeer is a connected peer holding only a WS address — no "noise"
 // entry, which is exactly the staleness condition the sweep looks for.
 func stalePeer(nodeID string) *peerConn {
 	return &peerConn{
@@ -61,7 +61,7 @@ func (m *ConnectionManager) hasUDPFor(nodeID string) bool {
 		return false
 	}
 	for _, a := range p.addresses {
-		if a.Proto == "udp" {
+		if a.Proto == "noise" {
 			return true
 		}
 	}
@@ -96,7 +96,7 @@ func waitFor(cond func() bool, within time.Duration) bool {
 func TestReachResyncWalkerKeepsSweepingAfterTheFirstTick(t *testing.T) {
 	table := map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private",
 		}},
 	}
@@ -122,7 +122,7 @@ func TestReachResyncWalkerKeepsSweepingAfterTheFirstTick(t *testing.T) {
 	at := m.rt.swarm.AddressTable
 	at.mu.Lock()
 	at.byNode[testNodeIDB] = []DialCandidate{{
-		NodeID: testNodeIDB, Transport: "noise-udp",
+		NodeID: testNodeIDB, Transport: "noise",
 		Host: "fdaa:0:1234:9ef::9", Port: 41641, Scope: "private",
 	}}
 	at.mu.Unlock()
@@ -177,7 +177,7 @@ func TestReachResyncWalkerStopsOnContextCancel(t *testing.T) {
 func TestReachResyncWalkerDoesNotSweepOnACancelledContext(t *testing.T) {
 	m := walkerTestManager(t, map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private",
 		}},
 	})

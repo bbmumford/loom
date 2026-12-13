@@ -10,6 +10,7 @@ import (
 	"log"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 )
 
@@ -90,7 +91,7 @@ func (m *ConnectionManager) resyncStalePeerAddresses(ctx context.Context) {
 		}
 		hasUDP := false
 		for _, a := range p.addresses {
-			if a.Proto == "udp" {
+			if a.Proto == aether.ProtoNoise.String() {
 				hasUDP = true
 				break
 			}
@@ -113,8 +114,8 @@ func (m *ConnectionManager) resyncStalePeerAddresses(ctx context.Context) {
 		}
 		additions := make([]lad.ReachAddress, 0, len(cands))
 		for _, c := range cands {
-			proto := swarmTransportToReachProto(c.Transport)
-			if proto == "" || c.Host == "" || c.Port == 0 {
+			proto := c.Transport
+			if aether.ParseProtocol(proto) == aether.ProtoUnknown || c.Host == "" || c.Port == 0 {
 				continue
 			}
 			scope := c.Scope
@@ -155,14 +156,14 @@ func (m *ConnectionManager) resyncStalePeerAddresses(ctx context.Context) {
 			seen[a] = struct{}{}
 			mergedAny = true
 			if !oldProtos[a.Proto] {
-				switch a.Proto {
-				case "udp":
-					m.recordDialSuccess(peer.nodeID, ProtoNoiseUDP)
-					m.recordDialSuccess(peer.nodeID, ProtoQUIC)
-				case "wss":
-					m.recordDialSuccess(peer.nodeID, ProtoWebSocket)
-				case "tls":
-					m.recordDialSuccess(peer.nodeID, ProtoTLS)
+				switch aether.ParseProtocol(a.Proto) {
+				case aether.ProtoNoise:
+					m.recordDialSuccess(peer.nodeID, aether.ProtoNoise)
+					m.recordDialSuccess(peer.nodeID, aether.ProtoQUIC)
+				case aether.ProtoWebSocket:
+					m.recordDialSuccess(peer.nodeID, aether.ProtoWebSocket)
+				case aether.ProtoTLS:
+					m.recordDialSuccess(peer.nodeID, aether.ProtoTLS)
 				}
 			}
 		}

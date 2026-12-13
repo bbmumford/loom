@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bbmumford/swarm"
 	swarmpb "github.com/bbmumford/swarm/proto/pb"
 	"google.golang.org/protobuf/proto"
 
@@ -343,14 +344,9 @@ func (d *SwarmDirectory) projectPeerLocked(r ports.Record) {
 			// JoinHostPort all along (ladlive.go Reach).
 			Address:  net.JoinHostPort(a.Host, strconv.Itoa(int(a.Port))),
 			Scope:    a.Scope,
-			Priority: transportPriority(a.Transport),
-			// Raw tier. Swarm's producer vocabulary IS the normalised one —
-			// the transport is an enum, so RawProtocol == Protocol here. That
-			// equality is correct and not a missing projection: only the LAD
-			// side has a second spelling to preserve.
-			RawProtocol: transportString(a.Transport),
-			Host:        a.Host,
-			Port:        int(a.Port),
+			Priority: reachPriority(transportString(a.Transport)),
+			Host:     a.Host,
+			Port:     int(a.Port),
 		})
 	}
 	sort.SliceStable(addrs, func(i, j int) bool { return addrs[i].Priority < addrs[j].Priority })
@@ -390,37 +386,11 @@ func (d *SwarmDirectory) dropHandlersLocked(id ports.NodeID) {
 	}
 }
 
-// transportString mirrors the mesh address-table mapping — "noise-udp" >
-// "ws" > "grpc" > "http" (the noise-udp↔reach-"udp" naming stays consistent
-// with the mesh's transportString).
+// transportString names a swarm advertisement's transport by its aether name
+// (swarm.AddressProtocol), the name the reach layer writes for the same
+// transport, so SwarmDirectory and LADDirectory project one address alike.
 func transportString(t swarmpb.Address_Transport) string {
-	switch t {
-	case swarmpb.Address_NOISE_UDP:
-		return "noise-udp"
-	case swarmpb.Address_WEBSOCKET:
-		return "ws"
-	case swarmpb.Address_GRPC:
-		return "grpc"
-	case swarmpb.Address_HTTP:
-		return "http"
-	default:
-		return "unknown"
-	}
-}
-
-func transportPriority(t swarmpb.Address_Transport) int {
-	switch t {
-	case swarmpb.Address_NOISE_UDP:
-		return 0
-	case swarmpb.Address_WEBSOCKET:
-		return 1
-	case swarmpb.Address_GRPC:
-		return 2
-	case swarmpb.Address_HTTP:
-		return 3
-	default:
-		return 9
-	}
+	return swarm.AddressProtocol(t).String()
 }
 
 // ---------- ports.LiveDirectory ----------

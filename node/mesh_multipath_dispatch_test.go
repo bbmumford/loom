@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/multipath"
 	"github.com/ORBTR/aether/quality"
 )
@@ -263,13 +263,13 @@ func TestAddMultipathSessionCreatesOneManagerPerPeer(t *testing.T) {
 	m := registerTestManager()
 	a, b := noiseSession(), wsSession()
 
-	m.addMultipathSession(testNodeIDB, a, ProtoNoiseUDP)
+	m.addMultipathSession(testNodeIDB, a, aether.ProtoNoise)
 	mgr1, ok := m.GetMultipathManager(testNodeIDB)
 	if !ok || mgr1 == nil {
 		t.Fatal("no manager after the first path was added")
 	}
 
-	m.addMultipathSession(testNodeIDB, b, ProtoWebSocket)
+	m.addMultipathSession(testNodeIDB, b, aether.ProtoWebSocket)
 	mgr2, ok2 := m.GetMultipathManager(testNodeIDB)
 	if !ok2 || mgr2 != mgr1 {
 		t.Fatal("the second path created a SECOND manager for the same peer — " +
@@ -285,8 +285,8 @@ func TestAddMultipathSessionCreatesOneManagerPerPeer(t *testing.T) {
 func TestRemovingTheLastPathStopsAndDropsTheManager(t *testing.T) {
 	m := registerTestManager()
 	a, b := noiseSession(), wsSession()
-	m.addMultipathSession(testNodeIDB, a, ProtoNoiseUDP)
-	m.addMultipathSession(testNodeIDB, b, ProtoWebSocket)
+	m.addMultipathSession(testNodeIDB, a, aether.ProtoNoise)
+	m.addMultipathSession(testNodeIDB, b, aether.ProtoWebSocket)
 
 	// PREMISE: two paths, one manager.
 	mgr, _ := m.GetMultipathManager(testNodeIDB)
@@ -321,7 +321,7 @@ func TestRemoveMultipathSessionIsSafeWithoutAManager(t *testing.T) {
 		}
 	}()
 	m.removeMultipathSession(testNodeIDB, wsSession()) // nil map
-	m.addMultipathSession(testNodeIDA, noiseSession(), ProtoNoiseUDP)
+	m.addMultipathSession(testNodeIDA, noiseSession(), aether.ProtoNoise)
 	m.removeMultipathSession(testNodeIDB, wsSession()) // populated map, absent peer
 
 	if _, ok := m.GetMultipathManager(testNodeIDA); !ok {
@@ -363,12 +363,12 @@ func TestRecordMultipathStatsIsANoOpWithoutAManager(t *testing.T) {
 		}
 	}()
 	m.RecordMultipathStats(testNodeIDB, wsSession(), 12*time.Millisecond, 0.01) // nil map
-	m.addMultipathSession(testNodeIDA, noiseSession(), ProtoNoiseUDP)
+	m.addMultipathSession(testNodeIDA, noiseSession(), aether.ProtoNoise)
 	m.RecordMultipathStats(testNodeIDB, wsSession(), 12*time.Millisecond, 0.01) // absent peer
 
 	// And with a real manager it must reach the path without error.
 	sess := noiseSession()
-	m.addMultipathSession(testNodeIDB, sess, ProtoNoiseUDP)
+	m.addMultipathSession(testNodeIDB, sess, aether.ProtoNoise)
 	m.RecordMultipathStats(testNodeIDB, sess, 5*time.Millisecond, 0.0)
 	if _, ok := m.GetMultipathManager(testNodeIDB); !ok {
 		t.Fatal("recording stats destroyed the manager")

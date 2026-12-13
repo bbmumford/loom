@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/health"
 )
 
@@ -37,7 +37,7 @@ func TestAPeersDeadPathWaitsItsOwnPlansInterval(t *testing.T) {
 	fast := &keepaliveSession{health: seededHealth()}
 	slow := &keepaliveSession{health: healthAtRTT(10 * time.Second)}
 	for _, s := range []*keepaliveSession{primary, fast, slow} {
-		cm.addMultipathSession(peer, s, ProtoNoiseUDP)
+		cm.addMultipathSession(peer, s, aether.ProtoNoise)
 	}
 	t.Cleanup(func() {
 		for _, s := range []*keepaliveSession{primary, fast, slow} {

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/ORBTR/aether/noise"
 	"github.com/bbmumford/loom/core/transport/manager"
@@ -138,7 +138,7 @@ func TestMeshResume_SetupMeshSessionCountsBothDirections(t *testing.T) {
 		}()
 
 		sess, err := rt.SetupMeshSession(ctx, c1, string(peer.identity.NodeID),
-			ProtoWebSocket, initiator)
+			aether.ProtoWebSocket, initiator)
 		if err != nil {
 			t.Fatalf("SetupMeshSession(initiator=%v): %v", initiator, err)
 		}
@@ -192,11 +192,10 @@ func TestMeshResume_CountersDoNotMoveWithoutASession(t *testing.T) {
 	beforeResp := atomic.LoadUint64(&meshResponderSessions)
 
 	// Things that must NOT count as establishing a mesh session: reading the
-	// session options, constructing a conn pair and closing it, and mapping a
-	// protocol. None of these should touch the gauge.
+	// session options, constructing a conn pair and closing it. None of these
+	// should touch the gauge.
 	_ = rt.SessionOptions()
 	rt.SetSessionOptions(rt.SessionOptions())
-	_ = mapProtocol(ProtoNoiseUDP)
 	c1, c2 := net.Pipe()
 	if err := c1.Close(); err != nil {
 		t.Fatalf("c1.Close: %v", err)

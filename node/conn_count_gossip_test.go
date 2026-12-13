@@ -50,7 +50,7 @@ func connCountTagged(t *testing.T, tags []string) []byte {
 	t.Helper()
 	b, err := proto.Marshal(&swarmpb.PeerRecord{
 		Addresses: []*swarmpb.Address{
-			{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa:0:1::2", Port: 41641, Scope: "private"},
+			{Transport: swarmpb.Address_NOISE, Host: "fdaa:0:1::2", Port: 41641, Scope: "private"},
 		},
 		Capabilities: &swarmpb.Capabilities{Roles: []string{"auth"}, Tags: tags},
 	})

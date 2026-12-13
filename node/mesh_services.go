@@ -9,7 +9,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/quality"
 )
 
@@ -83,14 +83,12 @@ func StartMeshServices(ctx context.Context, connMgr *ConnectionManager) {
 // established session so the per-address RTT used by bestAddress
 // matches the actual measured handshake-to-first-ack latency.
 //
-// Transport key uses the node-layer Protocol.String() ("noise-udp",
-// "websocket", "tls", "grpc", "quic") rather than the aether-layer
-// equivalent — aether maps several distinct dial paths into a single
-// adapter (TLS bootstrap rides aether.ProtoWebSocket), so keying by
-// aether.Protocol would silently merge unrelated paths' success/RTT
-// histories. The dialer dispatches by node Protocol, so AddressTracker
-// must too for bestAddress and ProtoIsDead to give the right answer.
-func (m *ConnectionManager) RecordPathSuccess(nodeID string, proto Protocol, addr string, session aether.Session) {
+// Transport key is the dialled protocol's aether name ("noise", "quic",
+// "ws", "grpc", "tls"): each dial path has its own protocol, the TLS
+// bootstrap included, so no two paths share a success/RTT history, and
+// the dialer dispatches by the same protocol, so bestAddress and
+// ProtoIsDead read the history of the path they choose.
+func (m *ConnectionManager) RecordPathSuccess(nodeID string, proto aether.Protocol, addr string, session aether.Session) {
 	if m.addressTracker == nil {
 		return
 	}
@@ -126,9 +124,9 @@ func (m *ConnectionManager) RecordPathSuccess(nodeID string, proto Protocol, add
 // RecordPathFailure debits a failed connect/exchange for an address.
 // Crossing the consecutive-failure threshold inside AddressTracker
 // triggers a cooldown that bestAddress and the dial path respect.
-// Keys the entry by node-layer proto.String() — see RecordPathSuccess
-// for why aether-layer keying would conflate distinct dial paths.
-func (m *ConnectionManager) RecordPathFailure(nodeID string, proto Protocol, addr string) {
+// Keys the entry by the dialled protocol's aether name, as
+// RecordPathSuccess does.
+func (m *ConnectionManager) RecordPathFailure(nodeID string, proto aether.Protocol, addr string) {
 	if m.addressTracker == nil {
 		return
 	}

@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Covers the ConnectionManager's operator/mesh-facing state accessors:
@@ -44,18 +46,18 @@ func TestBestActiveGradeCountsOnlyPeersThatCanActuallyCarryTraffic(t *testing.T)
 	}{
 		{
 			"a disconnected peer contributes nothing",
-			&peerConn{nodeID: "p", state: PeerDisconnected, protocol: ProtoNoiseUDP},
+			&peerConn{nodeID: "p", state: PeerDisconnected, protocol: aether.ProtoNoise},
 			GradeF,
 		},
 		{
 			"a merely discovered peer contributes nothing",
-			&peerConn{nodeID: "p", state: PeerDiscovered, protocol: ProtoNoiseUDP},
+			&peerConn{nodeID: "p", state: PeerDiscovered, protocol: aether.ProtoNoise},
 			GradeF,
 		},
 		{
 			"a connected peer contributes its protocol's grade",
-			&peerConn{nodeID: "p", state: PeerConnected, protocol: ProtoNoiseUDP},
-			GradeForProtocol(ProtoNoiseUDP),
+			&peerConn{nodeID: "p", state: PeerConnected, protocol: aether.ProtoNoise},
+			GradeForProtocol(aether.ProtoNoise),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,8 +90,8 @@ func TestADormantTransportDoesNotRaiseTheAdvertisedGrade(t *testing.T) {
 	m.peers["p"] = &peerConn{
 		nodeID: "p",
 		state:  PeerConnected,
-		transports: map[Protocol]*transportConn{
-			ProtoNoiseUDP: {grade: GradeA, isDormant: true},
+		transports: map[aether.Protocol]*transportConn{
+			aether.ProtoNoise: {grade: GradeA, isDormant: true},
 		},
 	}
 
@@ -99,7 +101,7 @@ func TestADormantTransportDoesNotRaiseTheAdvertisedGrade(t *testing.T) {
 	}
 
 	// And a live transport alongside it does count.
-	m.peers["p"].transports[ProtoWebSocket] = &transportConn{grade: GradeB}
+	m.peers["p"].transports[aether.ProtoWebSocket] = &transportConn{grade: GradeB}
 	if got := m.BestActiveGrade(); got != GradeB {
 		t.Errorf("BestActiveGrade = %v with a live grade-B transport, want GradeB", got)
 	}
@@ -110,9 +112,9 @@ func TestADormantTransportDoesNotRaiseTheAdvertisedGrade(t *testing.T) {
 func TestBestActiveGradeIsTheMaximumAcrossPeersNotTheLastOneSeen(t *testing.T) {
 	m := accessorFixture()
 	m.peers["poor"] = &peerConn{nodeID: "poor", state: PeerConnected,
-		transports: map[Protocol]*transportConn{ProtoWebSocket: {grade: GradeC}}}
+		transports: map[aether.Protocol]*transportConn{aether.ProtoWebSocket: {grade: GradeC}}}
 	m.peers["good"] = &peerConn{nodeID: "good", state: PeerConnected,
-		transports: map[Protocol]*transportConn{ProtoNoiseUDP: {grade: GradeA}}}
+		transports: map[aether.Protocol]*transportConn{aether.ProtoNoise: {grade: GradeA}}}
 	m.peers["down"] = &peerConn{nodeID: "down", state: PeerDisconnected}
 
 	if got := m.BestActiveGrade(); got != GradeA {
@@ -164,7 +166,7 @@ func TestActivePeersReportsOnlyPeersHoldingAnOpenSession(t *testing.T) {
 func TestStateAndConnCountAnswerDifferentQuestionsAndCanDisagree(t *testing.T) {
 	m := accessorFixture()
 	m.peers["p"] = &peerConn{
-		nodeID: "p", state: PeerConnected, connCount: 0, protocol: ProtoNoiseUDP,
+		nodeID: "p", state: PeerConnected, connCount: 0, protocol: aether.ProtoNoise,
 	}
 
 	grade := m.BestActiveGrade()

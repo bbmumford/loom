@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 	ladcache "github.com/bbmumford/ledger/cache"
 )
@@ -56,7 +57,7 @@ func roleFixture(t *testing.T, role string, nodeIDs ...string) *ConnectionManage
 
 // gradePeer registers a peer holding one transport of the given grade, so
 // rt.peerGrade(nodeID) answers with it.
-func gradePeer(m *ConnectionManager, nodeID string, proto Protocol, g Grade) {
+func gradePeer(m *ConnectionManager, nodeID string, proto aether.Protocol, g Grade) {
 	p := &peerConn{nodeID: nodeID, state: PeerConnected, reconnectDelay: baseCooldown}
 	p.addTransport(&transportConn{protocol: proto, grade: g, connectedAt: time.Now()})
 	m.mu.Lock()
@@ -96,8 +97,8 @@ func TestFindNodeForRolePrefersTheBetterGradeWhenNeitherHasLatency(t *testing.T)
 
 	// The cache is EMPTY, so LatencyBetween is 0 for both pairs and the grade
 	// tiebreak is the ONLY discriminator.
-	gradePeer(m, testNodeIDB, ProtoWebSocket, GradeC)
-	gradePeer(m, other, ProtoNoiseUDP, GradeA)
+	gradePeer(m, testNodeIDB, aether.ProtoWebSocket, GradeC)
+	gradePeer(m, other, aether.ProtoNoise, GradeA)
 
 	if m.rt.peerGrade(other) <= m.rt.peerGrade(testNodeIDB) {
 		t.Fatalf("premise wrong: grades did not straddle (%v vs %v), so the "+

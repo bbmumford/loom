@@ -40,7 +40,7 @@ func canonicalPeer(t *testing.T, hlc uint64) (ports.Record, ports.NodeID) {
 			Tags:  []string{"service=auth-svc", "region=syd", "partition=hstles"},
 		},
 		RpcHandlers: []string{"hstles.auth.ping"},
-		Addresses:   []*swarmpb.Address{{Transport: swarmpb.Address_WEBSOCKET, Host: "203.0.113.7", Port: 443}},
+		Addresses:   []*swarmpb.Address{{Transport: swarmpb.Address_WS, Host: "203.0.113.7", Port: 443}},
 	}
 	body, err := proto.Marshal(pr)
 	if err != nil {

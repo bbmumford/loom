@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 )
 
 // TopologyRouter provides topology-aware RPC session routing.
@@ -144,7 +144,7 @@ func (tr *TopologyRouter) Stats() routerStats {
 
 // dialDirect establishes a transport session to the target node using the
 // specified protocol via ConnectionManager's transport infrastructure.
-func (tr *TopologyRouter) dialDirect(ctx context.Context, nodeID string, proto Protocol) (aether.Connection, error) {
+func (tr *TopologyRouter) dialDirect(ctx context.Context, nodeID string, proto aether.Protocol) (aether.Connection, error) {
 	tr.connMgr.mu.Lock()
 	peer, ok := tr.connMgr.peers[nodeID]
 	if !ok {

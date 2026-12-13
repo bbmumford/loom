@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/health"
 	"github.com/ORBTR/aether/multipath"
 	"github.com/ORBTR/aether/quality"
@@ -232,8 +232,8 @@ func TestAMeshPeersPathManagerPingsNoPath(t *testing.T) {
 	cm := &ConnectionManager{}
 	primary := &keepaliveSession{health: health.NewMonitor(0), answer: func(int32) bool { return true }}
 	standby := &keepaliveSession{health: health.NewMonitor(0), answer: func(int32) bool { return true }}
-	cm.addMultipathSession("vl1_keepalive_manager", primary, ProtoNoiseUDP)
-	cm.addMultipathSession("vl1_keepalive_manager", standby, ProtoNoiseUDP)
+	cm.addMultipathSession("vl1_keepalive_manager", primary, aether.ProtoNoise)
+	cm.addMultipathSession("vl1_keepalive_manager", standby, aether.ProtoNoise)
 	mgr, ok := cm.GetMultipathManager("vl1_keepalive_manager")
 	if !ok {
 		t.Fatal("no multipath manager for the peer")

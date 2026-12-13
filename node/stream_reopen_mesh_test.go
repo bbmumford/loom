@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/ORBTR/aether/rpc/pb"
 	"github.com/bbmumford/ledger/cache"
@@ -58,7 +58,7 @@ func meshReopenPeer(t *testing.T, runtimeInitiates bool) (*adapter.TCPSession, c
 	})
 	go func() {
 		_ = rt.connMgr.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
-			NodeID: string(other.identity.NodeID), Proto: ProtoWebSocket, Session: session, IsInitiator: runtimeInitiates,
+			NodeID: string(other.identity.NodeID), Proto: aether.ProtoWebSocket, Session: session, IsInitiator: runtimeInitiates,
 		})
 	}()
 	return peer, ctx

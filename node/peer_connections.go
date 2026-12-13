@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/ports"
 	"hash/fnv"
 	"log"
@@ -19,7 +20,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	grpctransport "github.com/ORBTR/aether/grpc"
 	"github.com/ORBTR/aether/multipath"
@@ -32,34 +32,6 @@ import (
 	ladcache "github.com/bbmumford/ledger/cache"
 	"github.com/bbmumford/swarm"
 )
-
-// Protocol identifies a transport protocol for peer connections.
-type Protocol int
-
-const (
-	ProtoNoiseUDP Protocol = iota
-	ProtoQUIC
-	ProtoWebSocket
-	ProtoGRPC
-	ProtoTLS // TLS bootstrap (VL1 hijacked HTTPS) — permanent fallback
-)
-
-func (p Protocol) String() string {
-	switch p {
-	case ProtoNoiseUDP:
-		return "noise-udp"
-	case ProtoQUIC:
-		return "quic"
-	case ProtoWebSocket:
-		return "websocket"
-	case ProtoGRPC:
-		return "grpc"
-	case ProtoTLS:
-		return "tls"
-	default:
-		return "unknown"
-	}
-}
 
 // installableMeshConn reports whether a SUCCESSFULLY-DIALED session is one the
 // mesh can actually install, returning the underlying connection when it is.
@@ -88,52 +60,10 @@ func installableMeshConn(session aether.Connection) (*aether.BaseConnection, boo
 	return bs, true
 }
 
-// ParseProtocolStrict converts a transport type string to a Protocol enum and
-// reports whether the string was RECOGNISED. It is the single source of the
-// label set — ParseProtocol wraps it — so callers that must distinguish "this
-// is noise-udp" from "I could not parse this" have one list to trust.
-//
-// Added because ParseProtocol's lossy default made those two cases
-// indistinguishable, and the ranking site in rpc_forward.go needs to tell them
-// apart on peer-supplied input.
-func ParseProtocolStrict(s string) (Protocol, bool) {
-	switch s {
-	case "noise-udp", "vl1":
-		return ProtoNoiseUDP, true
-	case "quic":
-		return ProtoQUIC, true
-	case "websocket", "ws", "wss":
-		return ProtoWebSocket, true
-	case "grpc":
-		return ProtoGRPC, true
-	// "gossip-tls" is a documented value of lad.LatencyRecord.Transport.
-	// Without this case it would fall to the default and grade A — the best
-	// grade — where its own transport class grades C.
-	case "tls", "gossip-tls":
-		return ProtoTLS, true
-	default:
-		return ProtoNoiseUDP, false
-	}
-}
-
-// ParseProtocol converts a transport type string to a Protocol enum.
-// Returns ProtoNoiseUDP for unrecognized strings (safe default for VL1 listeners).
-//
-// ⚠ THE DEFAULT IS LOSSY AND FIVE CALLERS DEPEND ON IT. ProtoNoiseUDP is the
-// zero value of Protocol and grades A, so an unrecognised or absent transport
-// grades BEST here. That is deliberate for VL1 listeners and was deliberately
-// NOT changed — flipping it is a package-wide grading-policy change.
-// Callers that rank PEER-SUPPLIED transport strings must use ParseProtocolStrict
-// and decide for themselves what an unparseable label deserves.
-func ParseProtocol(s string) Protocol {
-	p, _ := ParseProtocolStrict(s)
-	return p
-}
-
 // protocolOrder is the failover hierarchy — fastest first, TLS as final fallback.
 // gRPC (Grade B, HTTP/2 native) is tried before WebSocket (Grade C, no native mux/flow control).
 // All protocols are tried in order. TLS uses bootstrap host addresses (not reach records).
-var protocolOrder = []Protocol{ProtoNoiseUDP, ProtoQUIC, ProtoGRPC, ProtoWebSocket, ProtoTLS}
+var protocolOrder = []aether.Protocol{aether.ProtoNoise, aether.ProtoQUIC, aether.ProtoGRPC, aether.ProtoWebSocket, aether.ProtoTLS}
 
 // PeerState tracks the connection lifecycle of a peer.
 type PeerState int
@@ -166,7 +96,7 @@ func (s PeerState) String() string {
 // transportConn tracks a single transport connection to a peer.
 // A peer can have multiple simultaneous transports (e.g., noise-udp + TLS bootstrap).
 type transportConn struct {
-	protocol      Protocol
+	protocol      aether.Protocol
 	grade         Grade
 	isMuxed       bool               // Aether sessions are always muxed
 	cancelFunc    context.CancelFunc // cancels connection goroutine for this transport
@@ -182,8 +112,8 @@ type peerConn struct {
 	nodeID       string
 	addresses    []lad.ReachAddress
 	state        PeerState
-	protocol     Protocol // best active transport protocol
-	successCount int      // successful gossip exchanges over every transport (diagnostics; recovery counts per protocol: protoSuccesses)
+	protocol     aether.Protocol // best active transport protocol
+	successCount int             // successful gossip exchanges over every transport (diagnostics; recovery counts per protocol: protoSuccesses)
 	// Per-(peer, transport) dial cooldown lives on the
 	// quality.Tracker; query via ConnectionManager.dialIsSuppressed /
 	// recordDialFailure / recordDialSuccess.
@@ -241,7 +171,7 @@ type peerConn struct {
 	dialEligibleSince time.Time
 
 	// Multi-transport: all active transports to this peer
-	transports map[Protocol]*transportConn // nil until first multi-transport connection
+	transports map[aether.Protocol]*transportConn // nil until first multi-transport connection
 
 	// Connection stability tracking (grade-agnostic)
 	chronicFailCount int           // consecutive connections lasting < chronicThreshold
@@ -265,9 +195,9 @@ type peerConn struct {
 	// flat cooldown. stuckCount resets to zero once the peer accumulates
 	// stuckRecoverySuccesses successful gossip exchanges on that same
 	// protocol — an actually-stable run.
-	stuckCount        map[Protocol]int // protocol → consecutive stuck-fail count
-	stuckSuccessSince map[Protocol]int // protocol → protoSuccesses[protocol] at its last stuck event (for recovery detection)
-	protoSuccesses    map[Protocol]int // protocol → successful gossip exchanges on it, counted by noteStuckRecovery
+	stuckCount        map[aether.Protocol]int // protocol → consecutive stuck-fail count
+	stuckSuccessSince map[aether.Protocol]int // protocol → protoSuccesses[protocol] at its last stuck event (for recovery detection)
+	protoSuccesses    map[aether.Protocol]int // protocol → successful gossip exchanges on it, counted by noteStuckRecovery
 
 	// Stuck-kill events from the aether stall detector flow through
 	// ConnectionManager.recordDialFailure(), which increments the
@@ -291,7 +221,7 @@ type peerConn struct {
 	// with a better active path must not be re-dialed until the cooldown
 	// elapses, otherwise the scaler drains the fresh connection on the next
 	// rebalance and a 60s redial/drain churn loop forms.
-	drainedAt map[Protocol]time.Time
+	drainedAt map[aether.Protocol]time.Time
 }
 
 // gossipHolder records who currently holds the per-peer gossip-initiator
@@ -387,15 +317,11 @@ func (m *ConnectionManager) peerHasBetterGradeAddress(p *peerConn) bool {
 		return false
 	}
 	for _, a := range p.addresses {
-		var transport string
-		switch a.Proto {
-		case "udp":
-			transport = "noise-udp"
-		case "grpc":
-			transport = "grpc"
-		default:
+		proto := aether.ParseProtocol(a.Proto)
+		if proto != aether.ProtoNoise && proto != aether.ProtoGRPC {
 			continue
 		}
+		transport := proto.String()
 		// AddressTracker absence = unknown, treat as alive (give it
 		// a chance). Only skip when explicitly known-dead.
 		if m.addressTracker != nil {
@@ -509,7 +435,7 @@ func peerDistinctGradeCTransportClasses(p *peerConn) int {
 	if p == nil || p.transports == nil {
 		return 0
 	}
-	seen := make(map[Protocol]bool, 2)
+	seen := make(map[aether.Protocol]bool, 2)
 	for proto, tc := range p.transports {
 		if tc == nil || tc.isDormant {
 			continue
@@ -551,7 +477,7 @@ func (p *peerConn) hasActiveTransport() bool {
 // older-session close can't wipe a newer entry — see below.
 func (p *peerConn) addTransport(tc *transportConn) {
 	if p.transports == nil {
-		p.transports = make(map[Protocol]*transportConn)
+		p.transports = make(map[aether.Protocol]*transportConn)
 	}
 	prev, replacing := p.transports[tc.protocol]
 	p.transports[tc.protocol] = tc
@@ -587,7 +513,7 @@ func (p *peerConn) addTransport(tc *transportConn) {
 // orphan-state. Returns true if the
 // peer has no remaining active (non-dormant) transports after the
 // removal attempt.
-func (p *peerConn) removeTransport(proto Protocol, tc *transportConn) bool {
+func (p *peerConn) removeTransport(proto aether.Protocol, tc *transportConn) bool {
 	removed := false
 	if p.transports != nil {
 		if tc == nil {
@@ -1017,7 +943,7 @@ type ConnectionManager struct {
 	// walkerWakeCh is a non-blocking signal channel that lets external
 	// PeerRecord ingest (AddressTable.onRecord) wake the upgrade walker
 	// when a fresh PeerRecord adds a Tier-0 (Scope=private + Transport=
-	// NOISE_UDP, i.e. Fly 6PN ULA) address for an already-connected peer.
+	// NOISE, i.e. Fly 6PN ULA) address for an already-connected peer.
 	// Without this signal the walker only fires on its 30s ticker; a
 	// same-origin peer on WS waits up to a full upgradeWalkInterval before getting
 	// a noise-UDP probe after the 6PN address actually arrives via gossip.
@@ -2402,10 +2328,10 @@ func (m *ConnectionManager) isSameRegionSameOriginLocked(peer *peerConn) bool {
 // cooldown if it failed.
 //
 // Other peers (cross-region OR cross-origin) get the full ordered set:
-//  1. ProtoNoiseUDP (still preferred — direct, no edge)
+//  1. aether.ProtoNoise (still preferred — direct, no edge)
 //  2. ProtoWebSocket (6PN-direct for same-origin, edge-WS for cross-origin)
 //  3. ProtoQUIC, ProtoGRPC, ProtoTLS (in protocolOrder sequence)
-func (m *ConnectionManager) pickPath(peer *peerConn) []Protocol {
+func (m *ConnectionManager) pickPath(peer *peerConn) []aether.Protocol {
 	// ONE acquisition for BOTH reads. Locking only the telemetry read below
 	// leaves the same-region decision — which reads the same two fields —
 	// unlocked, and the race detector confirms it. Taking m.mu
@@ -2419,13 +2345,13 @@ func (m *ConnectionManager) pickPath(peer *peerConn) []Protocol {
 		m.mu.Unlock()
 	}
 	if sameRegionSameOrigin {
-		return []Protocol{ProtoNoiseUDP}
+		return []aether.Protocol{aether.ProtoNoise}
 	}
 	// Copy protocolOrder so callers can't mutate the package global.
-	out := make([]Protocol, 0, len(protocolOrder))
+	out := make([]aether.Protocol, 0, len(protocolOrder))
 	out = append(out, protocolOrder...)
 	// Cross-origin dial funnel telemetry: count whenever pickPath returns
-	// the full protocolOrder (which begins with ProtoNoiseUDP) for a
+	// the full protocolOrder (which begins with aether.ProtoNoise) for a
 	// cross-origin peer. Confirms NoiseUDP was offered to the dial loop.
 	if crossOrigin {
 		m.crossOriginPickPathNoiseUDPIncluded.Add(1)
@@ -2540,14 +2466,14 @@ func (m *ConnectionManager) scanAndConnect(ctx context.Context) {
 					// aether Protocol(s) that would consume it. Cooldown
 					// state lives on the tracker, so we clear via
 					// recordDialSuccess (zeroes failure count + cooldown).
-					switch a.Proto {
-					case "udp":
-						m.recordDialSuccess(p.nodeID, ProtoNoiseUDP)
-						m.recordDialSuccess(p.nodeID, ProtoQUIC)
-					case "wss":
-						m.recordDialSuccess(p.nodeID, ProtoWebSocket)
-					case "tls":
-						m.recordDialSuccess(p.nodeID, ProtoTLS)
+					switch aether.ParseProtocol(a.Proto) {
+					case aether.ProtoNoise:
+						m.recordDialSuccess(p.nodeID, aether.ProtoNoise)
+						m.recordDialSuccess(p.nodeID, aether.ProtoQUIC)
+					case aether.ProtoWebSocket:
+						m.recordDialSuccess(p.nodeID, aether.ProtoWebSocket)
+					case aether.ProtoTLS:
+						m.recordDialSuccess(p.nodeID, aether.ProtoTLS)
 					}
 				}
 				p.addresses = rec.Addresses
@@ -2579,8 +2505,8 @@ func (m *ConnectionManager) scanAndConnect(ctx context.Context) {
 			}
 			addrs := make([]lad.ReachAddress, 0, len(cands))
 			for _, c := range cands {
-				proto := swarmTransportToReachProto(c.Transport)
-				if proto == "" || c.Host == "" || c.Port == 0 {
+				proto := c.Transport
+				if aether.ParseProtocol(proto) == aether.ProtoUnknown || c.Host == "" || c.Port == 0 {
 					continue
 				}
 				scope := c.Scope
@@ -2634,14 +2560,14 @@ func (m *ConnectionManager) scanAndConnect(ctx context.Context) {
 					merged = append(merged, a)
 					seen[a] = struct{}{}
 					if !oldProtos[a.Proto] {
-						switch a.Proto {
-						case "udp":
-							m.recordDialSuccess(existing.nodeID, ProtoNoiseUDP)
-							m.recordDialSuccess(existing.nodeID, ProtoQUIC)
-						case "wss":
-							m.recordDialSuccess(existing.nodeID, ProtoWebSocket)
-						case "tls":
-							m.recordDialSuccess(existing.nodeID, ProtoTLS)
+						switch aether.ParseProtocol(a.Proto) {
+						case aether.ProtoNoise:
+							m.recordDialSuccess(existing.nodeID, aether.ProtoNoise)
+							m.recordDialSuccess(existing.nodeID, aether.ProtoQUIC)
+						case aether.ProtoWebSocket:
+							m.recordDialSuccess(existing.nodeID, aether.ProtoWebSocket)
+						case aether.ProtoTLS:
+							m.recordDialSuccess(existing.nodeID, aether.ProtoTLS)
 						}
 					}
 				}
@@ -2834,8 +2760,8 @@ func (m *ConnectionManager) scanAndConnect(ctx context.Context) {
 			}
 			addrs := make([]lad.ReachAddress, 0, len(cands))
 			for _, c := range cands {
-				proto := swarmTransportToReachProto(c.Transport)
-				if proto == "" || c.Host == "" || c.Port == 0 {
+				proto := c.Transport
+				if aether.ParseProtocol(proto) == aether.ProtoUnknown || c.Host == "" || c.Port == 0 {
 					continue
 				}
 				scope := c.Scope
@@ -2906,14 +2832,14 @@ func (m *ConnectionManager) SeedBootstrapPeer(nodeID, host, region string) {
 
 	// Build the address list: start with TLS bootstrap (always known),
 	// then merge whatever the LAD cache already holds for this peer.
-	tlsAddr := lad.ReachAddress{Host: host, Proto: "tls", Scope: "public"}
+	tlsAddr := lad.ReachAddress{Host: host, Proto: aether.ProtoTLS.String(), Scope: "public"}
 	addresses := []lad.ReachAddress{tlsAddr}
 	if m.rt != nil && m.rt.cache != nil {
 		if recs, err := m.rt.cache.Reach(context.Background(), "", ladcache.ReachQuery{NodeID: nodeID}); err == nil {
 			for _, rec := range recs {
 				for _, a := range rec.Addresses {
 					// Avoid dup of the TLS seed; anything new is merged.
-					if a.Host == host && a.Proto == "tls" {
+					if a.Host == host && a.Proto == aether.ProtoTLS.String() {
 						continue
 					}
 					addresses = append(addresses, a)
@@ -3061,7 +2987,7 @@ func (m *ConnectionManager) connectPeer(ctx context.Context, peer *peerConn) {
 
 	// pickPath returns a scored, ordered list of protocols to
 	// try for this peer. For same-region same-origin peers it returns
-	// only ProtoNoiseUDP — these pairs MUST land on noise-UDP and never
+	// only aether.ProtoNoise — these pairs MUST land on noise-UDP and never
 	// fall back to WebSocket (the design goal: 100% noise-UDP for
 	// same-region same-origin, zero WS-fallback churn). For other peers
 	// it returns the full set ordered by score (class + history + grade).
@@ -3089,10 +3015,10 @@ func (m *ConnectionManager) connectPeer(ctx context.Context, peer *peerConn) {
 			// growing-schedule cooldown and cause subsequent scan
 			// passes to skip UDP). Instead we record a short transient
 			// backoff so the next scan pass retries UDP promptly. The
-			// pickPath function returns only ProtoNoiseUDP for these
+			// pickPath function returns only aether.ProtoNoise for these
 			// pairs, so the loop ends and connectPeer returns —
 			// scanAndConnect will re-enter on the next tick.
-			if m.isSameRegionSameOrigin(peer) && proto == ProtoNoiseUDP {
+			if m.isSameRegionSameOrigin(peer) && proto == aether.ProtoNoise {
 				m.recordStallCooldown(peer.nodeID, proto)
 				dbgPeers.Printf("%s: same-region same-origin noise-UDP dial failed, transient cooldown (will retry)", truncID(peer.nodeID))
 				continue
@@ -3190,7 +3116,7 @@ func (m *ConnectionManager) connectPeer(ctx context.Context, peer *peerConn) {
 // dialWithProtocol establishes a transport connection to a peer.
 // Returns aether.Connection — the caller extracts net.Conn via Inner() and
 // wraps it in an Aether session via DialAndAcceptMesh.
-func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn, proto Protocol) (aether.Connection, error) {
+func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn, proto aether.Protocol) (aether.Connection, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -3206,8 +3132,8 @@ func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn
 		// Cross-origin dial funnel telemetry: dial aborted at the address-
 		// resolution gate. Must approximately equal the sum of the
 		// bestAddress candidates-empty and all-dead counters for
-		// ProtoNoiseUDP calls.
-		if proto == ProtoNoiseUDP && peerCrossOrigin {
+		// aether.ProtoNoise calls.
+		if proto == aether.ProtoNoise && peerCrossOrigin {
 			m.crossOriginDialNoSuitableAddr.Add(1)
 		}
 		return nil, fmt.Errorf("no suitable address for %s: %w", proto, errLocalDialState)
@@ -3234,13 +3160,13 @@ func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn
 	//
 	// Non-IPv4 / non-UDP protos never need the preamble — gRPC/WSS dials
 	// hit the peer's HTTPS edge which already routes per-machine.
-	anycastForwarderDial := proto == ProtoNoiseUDP && isPublicAnycastHostPort(addr)
+	anycastForwarderDial := proto == aether.ProtoNoise && isPublicAnycastHostPort(addr)
 	// Cross-origin dial funnel telemetry: bestAddress picked a non-anycast
 	// address for a cross-origin noise-UDP peer (e.g. direct public IPv4 or
 	// IPv6 ULA). Preamble correctly skipped — the gap between this counter
 	// and the preamble-dials-attempted counter indicates whether peers
 	// advertise anycast hostnames vs direct public IPs.
-	if proto == ProtoNoiseUDP && peerCrossOrigin && !anycastForwarderDial {
+	if proto == aether.ProtoNoise && peerCrossOrigin && !anycastForwarderDial {
 		m.crossOriginBestAddrNonAnycastSelected.Add(1)
 	}
 	if anycastForwarderDial {
@@ -3252,7 +3178,7 @@ func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn
 	}
 
 	switch proto {
-	case ProtoNoiseUDP:
+	case aether.ProtoNoise:
 		conn, err := m.rt.dialNoiseUDP(dialCtx, target)
 		if anycastForwarderDial {
 			if err == nil {
@@ -3262,12 +3188,12 @@ func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn
 			}
 		}
 		return conn, err
-	case ProtoQUIC:
+	case aether.ProtoQUIC:
 		if m.quicTr == nil {
 			return nil, fmt.Errorf("QUIC transport not initialized: %w", errLocalDialState)
 		}
 		return m.quicTr.Dial(dialCtx, target)
-	case ProtoWebSocket:
+	case aether.ProtoWebSocket:
 		if m.wsTr == nil {
 			return nil, fmt.Errorf("WebSocket transport not initialized: %w", errLocalDialState)
 		}
@@ -3348,12 +3274,12 @@ func (m *ConnectionManager) dialWithProtocol(ctx context.Context, peer *peerConn
 		hjTarget := target
 		hjTarget.Address = addr // DialHijack constructs URL internally
 		return m.wsTr.DialHijack(dialCtx, hjTarget)
-	case ProtoGRPC:
+	case aether.ProtoGRPC:
 		if m.grpcTr == nil {
 			return nil, fmt.Errorf("gRPC transport not initialized: %w", errLocalDialState)
 		}
 		return m.grpcTr.Dial(dialCtx, target)
-	case ProtoTLS:
+	case aether.ProtoTLS:
 		// TLS bootstrap dial — uses runtime's dialBootstrapHost which does
 		// HTTPS upgrade → VL1 connection. Only works for bootstrap-capable hosts.
 		host := addr
@@ -3408,7 +3334,7 @@ func (rt *Runtime) provedTLSDial(peerNodeID, host string, result *bootstrapDialR
 // for all HTTP-based transports. This enables peer-to-peer WS connections
 // even when the peer only has a hostname from DNS self-resolution (not a
 // dedicated WSS reach record).
-func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
+func (m *ConnectionManager) bestAddress(peer *peerConn, proto aether.Protocol) string {
 	// Snapshot the mutable dial inputs under m.mu. peer.addresses is
 	// reassigned (peer.addresses = ...) by scanAndConnect / resyncStalePeerAddresses
 	// under m.mu, while this function runs lock-free — a bare `range peer.addresses`
@@ -3427,10 +3353,8 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 		tier int // 0 = best tier, higher = worse
 	}
 
-	// Transport key uses node Protocol.String() so it matches what
+	// Transport key is the protocol's aether name, what
 	// RecordPathSuccess/RecordPathFailure write into AddressTracker.
-	// Going through aether.Protocol would conflate distinct dial paths
-	// (TLS bootstrap shares aether.ProtoWebSocket with plain WS).
 	transport := proto.String()
 
 	// scoredBest sorts candidates by (1) alive before dead, (2) higher
@@ -3523,7 +3447,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 	}
 
 	switch proto {
-	case ProtoNoiseUDP, ProtoQUIC:
+	case aether.ProtoNoise, aether.ProtoQUIC:
 		var candidates []addressCandidate
 
 		// Tier 0: Private IPs for same-origin. Require an IPv6 ULA
@@ -3559,11 +3483,11 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 			// noise-UDP entry for this peer (swarm not wired, or the
 			// PeerRecord hasn't been received yet).
 			privateAddrs := peerAddresses
-			if proto == ProtoNoiseUDP && m.rt != nil && m.rt.swarm != nil && m.rt.swarm.AddressTable != nil {
+			if proto == aether.ProtoNoise && m.rt != nil && m.rt.swarm != nil && m.rt.swarm.AddressTable != nil {
 				cands := m.rt.swarm.AddressTable.Get(peer.nodeID)
 				hasUDP := false
 				for _, c := range cands {
-					if c.Transport == "noise-udp" {
+					if c.Transport == aether.ProtoNoise.String() {
 						hasUDP = true
 						break
 					}
@@ -3571,7 +3495,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 				if hasUDP {
 					fresh := make([]lad.ReachAddress, 0, len(cands))
 					for _, c := range cands {
-						if c.Transport != "noise-udp" || c.Host == "" || c.Port == 0 {
+						if c.Transport != aether.ProtoNoise.String() || c.Host == "" || c.Port == 0 {
 							continue
 						}
 						scope := c.Scope
@@ -3581,7 +3505,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 						fresh = append(fresh, lad.ReachAddress{
 							Host:  c.Host,
 							Port:  int(c.Port),
-							Proto: "udp",
+							Proto: aether.ProtoNoise.String(),
 							Scope: scope,
 						})
 					}
@@ -3622,7 +3546,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 		// Tier 2: Public IPv6 (fallback)
 		publicUDPCount := 0
 		for _, a := range peerAddresses {
-			if a.Scope == "public" && a.Proto == "udp" {
+			if a.Scope == "public" && a.Proto == aether.ProtoNoise.String() {
 				ip := net.ParseIP(a.Host)
 				tier := 2 // IPv6
 				if ip != nil && ip.To4() != nil {
@@ -3698,8 +3622,8 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 				truncID(peer.nodeID), proto, peerCrossOrigin, len(peerAddresses))
 		}
 
-	case ProtoWebSocket, ProtoGRPC, ProtoTLS:
-		if proto == ProtoTLS && peer.bootstrapHost != "" {
+	case aether.ProtoWebSocket, aether.ProtoGRPC, aether.ProtoTLS:
+		if proto == aether.ProtoTLS && peer.bootstrapHost != "" {
 			return peer.bootstrapHost
 		}
 
@@ -3713,7 +3637,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 		// path with no proxy lifecycle, no anycast misrouting, no TLS
 		// termination hop. Cross-origin peers and the TLS bootstrap
 		// path keep the public-hostname route.
-		if proto == ProtoWebSocket {
+		if proto == aether.ProtoWebSocket {
 			if sixpn := m.peerSixPNWSAddress(peer); sixpn != "" {
 				return sixpn
 			}
@@ -3721,9 +3645,9 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 
 		var candidates []addressCandidate
 
-		// Tier 0: Explicit WSS reach record (dedicated WebSocket endpoint)
+		// Tier 0: Explicit WebSocket reach record (dedicated WebSocket endpoint)
 		for _, a := range peerAddresses {
-			if a.Proto == "wss" {
+			if a.Proto == aether.ProtoWebSocket.String() {
 				candidates = append(candidates, addressCandidate{
 					addr: a.Host, // hostname like "node.example.com" — caller prepends wss://
 					tier: 0,
@@ -3731,13 +3655,13 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 			}
 		}
 
-		// Tier 1: Protocol-agnostic hostname from ANY non-UDP reach record.
+		// Tier 1: Protocol-agnostic hostname from ANY non-Noise reach record.
 		// A hostname with valid TLS works for WS/gRPC too (not just the
 		// original protocol). This enables peer-to-peer connections when
 		// the peer has a hostname from DNS self-resolution or service_name
 		// but no dedicated WSS record.
 		for _, a := range peerAddresses {
-			if a.Scope == "public" && a.Proto != "udp" && isHostname(a.Host) {
+			if a.Scope == "public" && a.Proto != aether.ProtoNoise.String() && isHostname(a.Host) {
 				candidates = append(candidates, addressCandidate{
 					addr: a.Host,
 					tier: 1,
@@ -4174,15 +4098,15 @@ const (
 // stickyStuckWindow, the protocol is suppressed for stickyStuckSuppression
 // — the upgrader and dialer both honour that suppression and stay on
 // whatever transport is currently working.
-func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
+func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto aether.Protocol) {
 	if peer == nil {
 		return
 	}
 	if peer.stuckCount == nil {
-		peer.stuckCount = make(map[Protocol]int)
+		peer.stuckCount = make(map[aether.Protocol]int)
 	}
 	if peer.stuckSuccessSince == nil {
-		peer.stuckSuccessSince = make(map[Protocol]int)
+		peer.stuckSuccessSince = make(map[aether.Protocol]int)
 	}
 	peer.stuckCount[proto]++
 	peer.stuckSuccessSince[proto] = peer.protoSuccesses[proto]
@@ -4191,7 +4115,7 @@ func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
 	// past stallTransientThreshold). A same-region same-origin peer's
 	// noise-UDP is never escalated there, so that the peer stays on
 	// noise-UDP, and is never suppressed here for the same reason.
-	if proto == ProtoNoiseUDP && m.isSameRegionSameOriginLocked(peer) {
+	if proto == aether.ProtoNoise && m.isSameRegionSameOriginLocked(peer) {
 		return
 	}
 	if end, ok := m.sticky.noteKill(dialKeyFor(peer.nodeID, proto)); ok {
@@ -4213,12 +4137,12 @@ func (m *ConnectionManager) noteStuckProto(peer *peerConn, proto Protocol) {
 // Recovery also clears the sticky-suppression record so a protocol that
 // genuinely heals (path quality improves) is not held in suppression
 // purgatory for the full stickyStuckSuppression window.
-func (m *ConnectionManager) noteStuckRecovery(peer *peerConn, proto Protocol) {
+func (m *ConnectionManager) noteStuckRecovery(peer *peerConn, proto aether.Protocol) {
 	if peer == nil {
 		return
 	}
 	if peer.protoSuccesses == nil {
-		peer.protoSuccesses = make(map[Protocol]int)
+		peer.protoSuccesses = make(map[aether.Protocol]int)
 	}
 	peer.protoSuccesses[proto]++
 	if peer.stuckCount[proto] == 0 {
@@ -4480,7 +4404,7 @@ func (m *ConnectionManager) closeDrainedConnection(peerNodeID, transport string,
 		return
 	}
 
-	proto := ParseProtocol(transport)
+	proto := aether.ParseProtocol(transport)
 	var cancel context.CancelFunc
 	if peer.transports != nil {
 		if tc, ok := peer.transports[proto]; ok && tc != nil {
@@ -4517,7 +4441,7 @@ func (m *ConnectionManager) closeDrainedConnection(peerNodeID, transport string,
 	// the same connection only for the rebalance to drain it again a few
 	// seconds later, producing a short-lifetime redial/drain cycle.
 	if peer.drainedAt == nil {
-		peer.drainedAt = make(map[Protocol]time.Time)
+		peer.drainedAt = make(map[aether.Protocol]time.Time)
 	}
 	peer.drainedAt[proto] = time.Now()
 	oldGrade := GradeForProtocol(peer.protocol) // Capture under the lock

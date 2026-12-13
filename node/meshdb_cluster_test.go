@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/directory"
 	"github.com/bbmumford/swarm"
 	meshdbcfg "github.com/bbmumford/tursoraft/manager"
@@ -92,7 +92,7 @@ func connectMembers(t *testing.T, a, b *clusterMember) {
 	if !ok {
 		t.Fatalf("dial returned %T", conn)
 	}
-	go a.rt.DialAndAcceptMesh(a.rt.ctx, bs.Conn, string(b.rt.identity.NodeID), "", ProtoNoiseUDP, "", "", "", dialBorrowsConnectingState)
+	go a.rt.DialAndAcceptMesh(a.rt.ctx, bs.Conn, string(b.rt.identity.NodeID), "", aether.ProtoNoise, "", "", "", dialBorrowsConnectingState)
 	idA, idB := string(a.rt.identity.NodeID), string(b.rt.identity.NodeID)
 	waitMeshDB(t, 20*time.Second, "both ends to bind the session", func() bool {
 		return a.rt.meshDBTransport.hasLiveSession(idB) && b.rt.meshDBTransport.hasLiveSession(idA)

@@ -151,7 +151,7 @@ func TestLADDerivedKeysKeepMemberRoleAndReachInSeparateSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	reachBody, err := json.Marshal(lad.ReachRecord{
-		NodeID: node, Addresses: []lad.ReachAddress{{Host: "203.0.113.7", Port: 443, Proto: "wss"}},
+		NodeID: node, Addresses: []lad.ReachAddress{{Host: "203.0.113.7", Port: 443, Proto: "ws"}},
 	})
 	if err != nil {
 		t.Fatal(err)

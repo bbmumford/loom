@@ -9,71 +9,44 @@ import (
 	"sync"
 	"testing"
 
+	aether "github.com/ORBTR/aether"
 	swarmpb "github.com/bbmumford/swarm/proto/pb"
 )
 
 // Covers the AddressTable accessors and transport mapping.
-//
-// transportString feeds swarmTransportToReachProto exactly as addressProtoToReach
-// feeds directory's normaliseReachProto. Such a pair drifts apart silently —
-// unmapped transports fall into the unknown priority rank, which ranks gRPC
-// above WebSocket — so this pins the two halves against each other.
 
-func TestTransportStringAndReachProtoAgreeOnEveryEnumValue(t *testing.T) {
+// Every advertised transport names its candidate by its aether name, the TLS
+// bootstrap as "tls", and that name reads back as the same protocol, so the
+// dialer, the cooldown keys and the reach records built from a candidate read
+// it without a translation table. The zero value names no protocol, so an
+// unset Transport is skipped rather than stored as a candidate.
+func TestTransportStringNamesEveryEnumValueByItsAetherProtocol(t *testing.T) {
 	cases := []struct {
-		enum      swarmpb.Address_Transport
-		transport string // what the address table calls it
-		reach     string // what the dialer consumes
+		enum swarmpb.Address_Transport
+		want aether.Protocol
 	}{
-		{swarmpb.Address_NOISE_UDP, "noise-udp", "udp"},
-		{swarmpb.Address_WEBSOCKET, "websocket", "wss"},
-		{swarmpb.Address_GRPC, "grpc", "grpc"},
-		{swarmpb.Address_HTTP, "http", "http"},
-		// The zero value must produce a name that maps to NOTHING dialable,
-		// so an unset Transport is skipped rather than stored as a candidate.
-		{swarmpb.Address_UNKNOWN, "unknown", ""},
+		{swarmpb.Address_NOISE, aether.ProtoNoise},
+		{swarmpb.Address_WS, aether.ProtoWebSocket},
+		{swarmpb.Address_GRPC, aether.ProtoGRPC},
+		{swarmpb.Address_TLS, aether.ProtoTLS},
+		{swarmpb.Address_UNKNOWN, aether.ProtoUnknown},
 	}
-
 	for _, tc := range cases {
 		got := transportString(tc.enum)
-		if got != tc.transport {
-			t.Errorf("transportString(%v) = %q, want %q", tc.enum, got, tc.transport)
-		}
-		// 🔑 THE COUPLING: every name this producer emits must be a name the
-		// consumer recognises, or the candidate is silently dropped.
-		if r := swarmTransportToReachProto(got); r != tc.reach {
-			t.Errorf("swarmTransportToReachProto(transportString(%v)) = %q, want %q "+
-				"— the address table emits a transport name its own dialer does "+
-				"not consume, so every candidate of this type is skipped and the "+
-				"peer silently loses that transport", tc.enum, r, tc.reach)
+		if got != tc.want.String() || aether.ParseProtocol(got) != tc.want {
+			t.Errorf("transportString(%v) = %q, want %q", tc.enum, got, tc.want)
 		}
 	}
 }
 
-// ⚠ A KNOWN, DELIBERATE DIVERGENCE, PINNED SO IT STAYS DELIBERATE.
-//
-// For Address_HTTP the two producers disagree: this path yields "http" while
-// lad_reach_bridge.go's addressProtoToReach yields "https". They feed
-// DIFFERENT sinks — this one goes to peer.addresses, that one into LAD reach
-// records — and directory's normaliseReachProto maps both onto "http", so
-// they converge where it matters and nothing compares them where it does not.
-//
-// It is recorded because it looks like a mapping drift and is not one: if a
-// future consumer ever compares the two sinks' Proto values directly, this is
-// the line that explains why they differ.
-func TestTheHTTPNamingDivergenceBetweenTheTwoProducersIsKnown(t *testing.T) {
-	viaTable := swarmTransportToReachProto(transportString(swarmpb.Address_HTTP))
-	viaBridge := addressProtoToReach(swarmpb.Address_HTTP)
-	if viaTable == viaBridge {
-		t.Fatalf("the two producers now AGREE on Address_HTTP (%q) — that is not "+
-			"a failure, but this test documents a divergence that no longer "+
-			"exists and should be deleted along with the comments citing it",
-			viaTable)
-	}
-	if viaTable != "http" || viaBridge != "https" {
-		t.Fatalf("the divergence changed shape: table=%q bridge=%q, was http/https "+
-			"— directory's normaliseReachProto maps both to \"http\"; if either "+
-			"side moved, check that the shim still covers it", viaTable, viaBridge)
+// The address table and the swarm-to-reach bridge name an advertised address's
+// transport alike, so peer.addresses and the LAD reach records carry one name
+// for the same address.
+func TestAddressTableAndBridgeNameTheBootstrapAlike(t *testing.T) {
+	viaTable := transportString(swarmpb.Address_TLS)
+	got := reachAddrsFromPB("node-a", []*swarmpb.Address{{Transport: swarmpb.Address_TLS, Host: "seed.example", Port: 443}})
+	if len(got) != 1 || got[0].Proto != viaTable || viaTable != aether.ProtoTLS.String() {
+		t.Fatalf("table names the bootstrap %q, bridge %+v; want both %q", viaTable, got, aether.ProtoTLS)
 	}
 }
 
@@ -82,22 +55,25 @@ func TestTheHTTPNamingDivergenceBetweenTheTwoProducersIsKnown(t *testing.T) {
 // with `>`; there lower wins and Reach sorts with `<`. Both are internally
 // consistent, they live in different packages, and nothing catches a reader
 // who carries the intuition across.
-func TestTransportPriorityIsHigherIsBetterAndRanksNoiseUDPFirst(t *testing.T) {
-	udp := transportPriority("noise-udp")
-	ws := transportPriority("websocket")
-	grpc := transportPriority("grpc")
-	http := transportPriority("http")
+func TestTransportPriorityIsHigherIsBetterAndRanksNoiseFirst(t *testing.T) {
+	noise := transportPriority(aether.ProtoNoise.String())
+	ws := transportPriority(aether.ProtoWebSocket.String())
+	grpc := transportPriority(aether.ProtoGRPC.String())
+	tls := transportPriority(aether.ProtoTLS.String())
 	unknown := transportPriority("smoke-signal")
 
-	if udp <= ws || ws <= grpc || grpc <= http || http <= unknown {
-		t.Fatalf("priority order is udp=%d ws=%d grpc=%d http=%d unknown=%d — "+
-			"onRecord sorts with `>` (higher first), so this ordering decides "+
-			"which transport is dialled first", udp, ws, grpc, http, unknown)
+	if noise <= ws || ws <= grpc || grpc <= tls {
+		t.Fatalf("priority order is noise=%d ws=%d grpc=%d tls=%d — want "+
+			"strictly descending (higher dials first)", noise, ws, grpc, tls)
 	}
-	if unknown != 0 {
-		t.Fatalf("unknown transport scores %d, want 0 — on a higher-is-better "+
-			"scale anything above 0 lets an unrecognised transport outrank a "+
-			"known one", unknown)
+	if unknown >= tls {
+		t.Fatalf("an unrecognised transport ranks %d, at or above the TLS "+
+			"bootstrap's %d — it would be dialled ahead of a known one", unknown, tls)
+	}
+	for _, old := range []string{"noise-udp", "udp", "websocket", "wss", "http", "https"} {
+		if p := transportPriority(old); p != unknown {
+			t.Errorf("transportPriority(%q) = %d, want the unknown rank %d", old, p, unknown)
+		}
 	}
 }
 
@@ -106,7 +82,7 @@ func TestTransportPriorityIsHigherIsBetterAndRanksNoiseUDPFirst(t *testing.T) {
 // live index — and the inner slices are the easy half to get wrong.
 func TestAllReturnsADeepCopy(t *testing.T) {
 	at := &AddressTable{byNode: map[string][]DialCandidate{
-		testNodeIDA: {{NodeID: testNodeIDA, Transport: "noise-udp", Host: "fdaa:0:1234:a7b::2", Port: 41641}},
+		testNodeIDA: {{NodeID: testNodeIDA, Transport: "noise", Host: "fdaa:0:1234:a7b::2", Port: 41641}},
 	}}
 
 	snap := at.All()

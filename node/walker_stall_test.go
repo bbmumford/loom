@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // COVERAGE of the upgrade walker's probe-cadence gate and consecutive-stall
@@ -97,26 +99,26 @@ func TestLowGradesAreAggressiveAndAnUnknownGradeFallsBackToTheWalkInterval(t *te
 func TestStallCountsAreScopedToPeerAndProtocolTogether(t *testing.T) {
 	m := registerTestManager()
 
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != 1 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != 1 {
 		t.Fatalf("first bump returned %d, want 1", got)
 	}
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != 2 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != 2 {
 		t.Fatalf("second bump returned %d, want 2 — the counter is not "+
 			"accumulating, so a permanently broken path never escalates", got)
 	}
 
 	// A different protocol on the SAME peer starts fresh.
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoWebSocket); got != 1 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoWebSocket); got != 1 {
 		t.Fatalf("a different protocol returned %d, want 1 — a peer's WebSocket "+
 			"stalls are escalating its noise-UDP probing", got)
 	}
 	// A different peer on the SAME protocol starts fresh.
-	if got := m.bumpConsecutiveStalls(testNodeIDA, ProtoNoiseUDP); got != 1 {
+	if got := m.bumpConsecutiveStalls(testNodeIDA, aether.ProtoNoise); got != 1 {
 		t.Fatalf("a different peer returned %d, want 1 — one peer's stalls are "+
 			"escalating another peer's path", got)
 	}
 	// And the original pair is untouched by either.
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != 3 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != 3 {
 		t.Fatalf("the original pair returned %d, want 3 — the other bumps "+
 			"disturbed its count", got)
 	}
@@ -130,14 +132,14 @@ func TestASuccessfulProbeRestoresTheFullStallBudget(t *testing.T) {
 	m := registerTestManager()
 
 	for i := 1; i <= upgradeStallEscalationThreshold; i++ {
-		if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != i {
+		if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != i {
 			t.Fatalf("bump %d returned %d", i, got)
 		}
 	}
 
-	m.clearConsecutiveStalls(testNodeIDB, ProtoNoiseUDP)
+	m.clearConsecutiveStalls(testNodeIDB, aether.ProtoNoise)
 
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != 1 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != 1 {
 		t.Fatalf("after a successful probe the count resumed at %d, want 1 — a "+
 			"path that stalls once and recovers repeatedly is escalated to the "+
 			"10-minute cooldown as though it were permanently broken", got)
@@ -149,14 +151,14 @@ func TestASuccessfulProbeRestoresTheFullStallBudget(t *testing.T) {
 func TestClearingIsScopedAndSafeForUnknownPairs(t *testing.T) {
 	m := registerTestManager()
 
-	m.clearConsecutiveStalls(testNodeIDB, ProtoNoiseUDP) // nothing recorded yet
-	m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP)
-	m.bumpConsecutiveStalls(testNodeIDA, ProtoNoiseUDP)
+	m.clearConsecutiveStalls(testNodeIDB, aether.ProtoNoise) // nothing recorded yet
+	m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise)
+	m.bumpConsecutiveStalls(testNodeIDA, aether.ProtoNoise)
 
-	m.clearConsecutiveStalls(testNodeIDB, ProtoNoiseUDP)
+	m.clearConsecutiveStalls(testNodeIDB, aether.ProtoNoise)
 
 	// B was cleared; A must not have been.
-	if got := m.bumpConsecutiveStalls(testNodeIDA, ProtoNoiseUDP); got != 2 {
+	if got := m.bumpConsecutiveStalls(testNodeIDA, aether.ProtoNoise); got != 2 {
 		t.Fatalf("clearing peer B reset peer A's count too (A now %d, want 2) — "+
 			"one peer's recovery hands another peer a fresh budget it did not "+
 			"earn", got)
@@ -184,9 +186,9 @@ func TestTheEscalationThresholdIsReachableWithinAFewWalkerTicks(t *testing.T) {
 // work rather than panicking on a nil map.
 func TestTheStallMapIsCreatedLazily(t *testing.T) {
 	m := &ConnectionManager{}
-	if got := m.bumpConsecutiveStalls(testNodeIDB, ProtoNoiseUDP); got != 1 {
+	if got := m.bumpConsecutiveStalls(testNodeIDB, aether.ProtoNoise); got != 1 {
 		t.Fatalf("first bump on a zero-value manager returned %d, want 1", got)
 	}
 	m2 := &ConnectionManager{}
-	m2.clearConsecutiveStalls(testNodeIDB, ProtoNoiseUDP) // must not panic
+	m2.clearConsecutiveStalls(testNodeIDB, aether.ProtoNoise) // must not panic
 }

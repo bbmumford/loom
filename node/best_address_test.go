@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/quality"
 
 	lad "github.com/bbmumford/ledger"
@@ -52,20 +53,20 @@ func TestBestAddressWithholdsPrivateCandidatesFromCrossOriginPeers(t *testing.T)
 	m := newDialTestManager()
 
 	privateOnly := []lad.ReachAddress{
-		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 	}
 
 	sameOrigin := &peerConn{nodeID: testNodeIDA, addresses: privateOnly, crossOrigin: false}
 	crossOrigin := &peerConn{nodeID: testNodeIDB, addresses: privateOnly, crossOrigin: true}
 
-	got := m.bestAddress(sameOrigin, ProtoNoiseUDP)
+	got := m.bestAddress(sameOrigin, aether.ProtoNoise)
 	if got == "" {
 		t.Fatal("control: a SAME-origin peer with a 6PN private address got no " +
 			"candidate — the positive case is broken, so the negative below " +
 			"would prove nothing")
 	}
 
-	if bad := m.bestAddress(crossOrigin, ProtoNoiseUDP); bad != "" {
+	if bad := m.bestAddress(crossOrigin, aether.ProtoNoise); bad != "" {
 		t.Fatalf("a CROSS-ORIGIN peer was handed the private candidate %q — this "+
 			"node would attempt a private dial into a foreign org, which on a "+
 			"shared ULA range can reach the wrong machine and fails silently", bad)
@@ -76,7 +77,7 @@ func TestBestAddressWithholdsPrivateCandidatesFromCrossOriginPeers(t *testing.T)
 func TestBestAddressEmptyYieldsNoCandidate(t *testing.T) {
 	m := newDialTestManager()
 	p := &peerConn{nodeID: testNodeIDA}
-	if got := m.bestAddress(p, ProtoNoiseUDP); got != "" {
+	if got := m.bestAddress(p, aether.ProtoNoise); got != "" {
 		t.Fatalf("a peer with no addresses produced candidate %q", got)
 	}
 }
@@ -115,27 +116,27 @@ func TestBestAddressSkipsDeadPathsAtAnyCandidateCount(t *testing.T) {
 	peer := &peerConn{
 		nodeID: testNodeIDA,
 		addresses: []lad.ReachAddress{
-			{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+			{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 		},
 	}
 
 	// Control: with no history the candidate IS selected.
-	if got := m.bestAddress(peer, ProtoNoiseUDP); got != addr {
+	if got := m.bestAddress(peer, aether.ProtoNoise); got != addr {
 		t.Fatalf("control: fresh candidate = %q, want %q — the positive case is "+
 			"broken so the negative below would prove nothing", got, addr)
 	}
 
 	// Kill it: consecutive failures past the tracker's dead threshold.
 	for i := 0; i < 12; i++ {
-		tr.RecordFailure(testNodeIDA, ProtoNoiseUDP.String(), addr)
+		tr.RecordFailure(testNodeIDA, aether.ProtoNoise.String(), addr)
 	}
-	if s, ok := tr.Score(testNodeIDA, ProtoNoiseUDP.String(), addr); !ok || !s.IsDead() {
+	if s, ok := tr.Score(testNodeIDA, aether.ProtoNoise.String(), addr); !ok || !s.IsDead() {
 		t.Fatalf("premise wrong: the tracker does not consider the path dead "+
 			"(ok=%v score=%+v) — raise the failure count", ok, s)
 	}
 
 	// A SINGLE dead candidate now yields no address — the fix.
-	if got := m.bestAddress(peer, ProtoNoiseUDP); got != "" {
+	if got := m.bestAddress(peer, aether.ProtoNoise); got != "" {
 		t.Fatalf("single dead candidate returned %q, want \"\" — the dead-path "+
 			"skip is behind a candidate-count guard again, and the dialer will "+
 			"retry a known-broken endpoint for the whole 30m cooldown", got)
@@ -145,15 +146,15 @@ func TestBestAddressSkipsDeadPathsAtAnyCandidateCount(t *testing.T) {
 	peer2 := &peerConn{
 		nodeID: testNodeIDA,
 		addresses: []lad.ReachAddress{
-			{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
-			{Host: "fdaa:0:1234:ccc::3", Port: 41641, Proto: "udp", Scope: "private"},
+			{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
+			{Host: "fdaa:0:1234:ccc::3", Port: 41641, Proto: "noise", Scope: "private"},
 		},
 	}
 	const addr2 = "[fdaa:0:1234:ccc::3]:41641"
 	for i := 0; i < 12; i++ {
-		tr.RecordFailure(testNodeIDA, ProtoNoiseUDP.String(), addr2)
+		tr.RecordFailure(testNodeIDA, aether.ProtoNoise.String(), addr2)
 	}
-	if got := m.bestAddress(peer2, ProtoNoiseUDP); got != "" {
+	if got := m.bestAddress(peer2, aether.ProtoNoise); got != "" {
 		t.Fatalf("with TWO dead candidates bestAddress = %q, want \"\"", got)
 	}
 }
@@ -170,16 +171,16 @@ func TestBestAddressPrefersTheHealthierPath(t *testing.T) {
 		nodeID: testNodeIDA,
 		addresses: []lad.ReachAddress{
 			// bad is FIRST in slice order, so tier order alone would pick it.
-			{Host: "fdaa:0:1234:bbb::2", Port: 41641, Proto: "udp", Scope: "private"},
-			{Host: "fdaa:0:1234:aaa::1", Port: 41641, Proto: "udp", Scope: "private"},
+			{Host: "fdaa:0:1234:bbb::2", Port: 41641, Proto: "noise", Scope: "private"},
+			{Host: "fdaa:0:1234:aaa::1", Port: 41641, Proto: "noise", Scope: "private"},
 		},
 	}
 
-	tr.RecordSuccess(testNodeIDA, ProtoNoiseUDP.String(), good, 10*time.Millisecond)
-	tr.RecordSuccess(testNodeIDA, ProtoNoiseUDP.String(), good, 10*time.Millisecond)
-	tr.RecordFailure(testNodeIDA, ProtoNoiseUDP.String(), bad)
+	tr.RecordSuccess(testNodeIDA, aether.ProtoNoise.String(), good, 10*time.Millisecond)
+	tr.RecordSuccess(testNodeIDA, aether.ProtoNoise.String(), good, 10*time.Millisecond)
+	tr.RecordFailure(testNodeIDA, aether.ProtoNoise.String(), bad)
 
-	if got := m.bestAddress(peer, ProtoNoiseUDP); got != good {
+	if got := m.bestAddress(peer, aether.ProtoNoise); got != good {
 		t.Fatalf("bestAddress = %q, want the healthier %q — history is not "+
 			"overriding slice order, so a known-bad path keeps being dialled", got, good)
 	}
@@ -214,7 +215,7 @@ func TestBestAddressPrefersAddressTableOverTheStaleSnapshot(t *testing.T) {
 
 	m := tableManager(map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: freshHost, Port: 41641, Scope: "private",
 		}},
 	})
@@ -224,11 +225,11 @@ func TestBestAddressPrefersAddressTableOverTheStaleSnapshot(t *testing.T) {
 		nodeID: testNodeIDA,
 		// The per-tick snapshot still holds the PRE-RESTART address.
 		addresses: []lad.ReachAddress{
-			{Host: staleHost, Port: 41641, Proto: "udp", Scope: "private"},
+			{Host: staleHost, Port: 41641, Proto: "noise", Scope: "private"},
 		},
 	}
 
-	got := m.bestAddress(peer, ProtoNoiseUDP)
+	got := m.bestAddress(peer, aether.ProtoNoise)
 	if got == "["+staleHost+"]:41641" {
 		t.Fatalf("bestAddress returned the STALE snapshot address %q while the "+
 			"AddressTable held a fresher 6PN endpoint — a peer that restarted "+
@@ -248,7 +249,7 @@ func TestBestAddressFallsBackToSnapshotWhenTableHasNoUDPEntry(t *testing.T) {
 	m := tableManager(map[string][]DialCandidate{
 		// A websocket-only entry must NOT suppress the snapshot's 6PN address.
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "websocket",
+			NodeID: testNodeIDA, Transport: "ws",
 			Host: "203.0.113.9", Port: 443, Scope: "public",
 		}},
 	})
@@ -257,11 +258,11 @@ func TestBestAddressFallsBackToSnapshotWhenTableHasNoUDPEntry(t *testing.T) {
 	peer := &peerConn{
 		nodeID: testNodeIDA,
 		addresses: []lad.ReachAddress{
-			{Host: snapHost, Port: 41641, Proto: "udp", Scope: "private"},
+			{Host: snapHost, Port: 41641, Proto: "noise", Scope: "private"},
 		},
 	}
 
-	if got := m.bestAddress(peer, ProtoNoiseUDP); got != "["+snapHost+"]:41641" {
+	if got := m.bestAddress(peer, aether.ProtoNoise); got != "["+snapHost+"]:41641" {
 		t.Fatalf("bestAddress = %q, want the snapshot's %q — a websocket-only "+
 			"AddressTable entry suppressed the peer's known 6PN address",
 			got, "["+snapHost+"]:41641")
@@ -319,7 +320,7 @@ func TestTier3HostnameFallbackIsCrossOriginOnly(t *testing.T) {
 	t.Run("cross-org GETS the hostname fallback", func(t *testing.T) {
 		m := hostnameManager(t, true)
 		peer := &peerConn{nodeID: testNodeIDA, crossOrigin: true}
-		got := m.bestAddress(peer, ProtoNoiseUDP)
+		got := m.bestAddress(peer, aether.ProtoNoise)
 		if got != "node.orbtr.io:41641" {
 			t.Fatalf("cross-org bestAddress = %q, want the service-hostname "+
 				"fallback %q — cross-org noise-UDP has no dialable address "+
@@ -330,7 +331,7 @@ func TestTier3HostnameFallbackIsCrossOriginOnly(t *testing.T) {
 	t.Run("same-org must NOT take it (anycast affinity)", func(t *testing.T) {
 		m := hostnameManager(t, false)
 		peer := &peerConn{nodeID: testNodeIDA, crossOrigin: false}
-		if got := m.bestAddress(peer, ProtoNoiseUDP); got != "" {
+		if got := m.bestAddress(peer, aether.ProtoNoise); got != "" {
 			t.Fatalf("same-org bestAddress = %q — the anycast hostname fallback "+
 				"fired for a SAME-ORG peer: the handshake succeeds, later datagrams "+
 				"hash to a machine with no session state, and the session dies "+
@@ -355,12 +356,12 @@ func TestPublicUDPTierOrderAppliesWithOrWithoutATracker(t *testing.T) {
 		crossOrigin: true, // keep Tier 0 out of the way
 		addresses: []lad.ReachAddress{
 			// IPv6 listed FIRST, so slice order alone would pick it.
-			{Host: "2001:db8::7", Port: 41641, Proto: "udp", Scope: "public"},
-			{Host: "203.0.113.7", Port: 41641, Proto: "udp", Scope: "public"},
+			{Host: "2001:db8::7", Port: 41641, Proto: "noise", Scope: "public"},
+			{Host: "203.0.113.7", Port: 41641, Proto: "noise", Scope: "public"},
 		},
 	}
 	// No tracker: tier must still win over slice order.
-	if got := m.bestAddress(peer, ProtoNoiseUDP); got != "203.0.113.7:41641" {
+	if got := m.bestAddress(peer, aether.ProtoNoise); got != "203.0.113.7:41641" {
 		t.Fatalf("tracker-less bestAddress = %q, want the IPv4 %q — tier ordering "+
 			"has been re-coupled to the tracker, and IPv4 preference silently "+
 			"stops existing wherever no tracker is wired", got, "203.0.113.7:41641")
@@ -371,7 +372,7 @@ func TestPublicUDPTierOrderAppliesWithOrWithoutATracker(t *testing.T) {
 		rt:             &Runtime{ctx: context.Background()},
 		addressTracker: quality.NewAddressTracker(),
 	}
-	if got := m2.bestAddress(peer, ProtoNoiseUDP); got != "203.0.113.7:41641" {
+	if got := m2.bestAddress(peer, aether.ProtoNoise); got != "203.0.113.7:41641" {
 		t.Fatalf("with a tracker present bestAddress = %q, want the IPv4 %q — "+
 			"tier preference is not applied even on the sorted path",
 			got, "203.0.113.7:41641")
@@ -395,11 +396,11 @@ func TestWebSocketTierReturnsBareHostnameNotHostPort(t *testing.T) {
 		nodeID:      testNodeIDA,
 		crossOrigin: true, // keep the same-origin 6PN WS path out of the way
 		addresses: []lad.ReachAddress{
-			{Host: "devices.orbtr.io", Port: 443, Proto: "wss", Scope: "public"},
+			{Host: "devices.orbtr.io", Port: 443, Proto: "ws", Scope: "public"},
 		},
 	}
 
-	got := m.bestAddress(peer, ProtoWebSocket)
+	got := m.bestAddress(peer, aether.ProtoWebSocket)
 	if got != "devices.orbtr.io" {
 		t.Fatalf("WS Tier-0 = %q, want the BARE hostname %q. If this now returns "+
 			"host:port, the caller's wss:// prefix produces a malformed URL — the "+
@@ -422,11 +423,11 @@ func TestTLSBootstrapHostShortCircuitsTierSelection(t *testing.T) {
 		bootstrapHost: "node.hstles.com",
 		// A competing wss record that must NOT win for ProtoTLS.
 		addresses: []lad.ReachAddress{
-			{Host: "devices.orbtr.io", Port: 443, Proto: "wss", Scope: "public"},
+			{Host: "devices.orbtr.io", Port: 443, Proto: "ws", Scope: "public"},
 		},
 	}
 
-	if got := m.bestAddress(peer, ProtoTLS); got != "node.hstles.com" {
+	if got := m.bestAddress(peer, aether.ProtoTLS); got != "node.hstles.com" {
 		t.Fatalf("ProtoTLS = %q, want the bootstrap host %q — the TLS path must "+
 			"use the address known to work before reach records exist", got, "node.hstles.com")
 	}
@@ -434,7 +435,7 @@ func TestTLSBootstrapHostShortCircuitsTierSelection(t *testing.T) {
 	// CONTRAST: the same peer on ProtoWebSocket does NOT take the bootstrap
 	// short-circuit, so the wss record wins. This proves the short-circuit is
 	// protocol-scoped rather than unconditional.
-	if got := m.bestAddress(peer, ProtoWebSocket); got != "devices.orbtr.io" {
+	if got := m.bestAddress(peer, aether.ProtoWebSocket); got != "devices.orbtr.io" {
 		t.Fatalf("ProtoWebSocket = %q, want the wss record %q — the TLS bootstrap "+
 			"short-circuit is firing for the wrong protocol", got, "devices.orbtr.io")
 	}

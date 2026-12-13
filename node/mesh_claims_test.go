@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/bbmumford/loom/core/streams"
 )
@@ -34,7 +34,7 @@ func TestAMeshSessionHoldsItsClaimedStreamsForALateClaimant(t *testing.T) {
 			t.Errorf("peer.Close: %v", err)
 		}
 	}()
-	sess, err := rt.SetupMeshSession(ctx, near, string(other.identity.NodeID), ProtoWebSocket, false)
+	sess, err := rt.SetupMeshSession(ctx, near, string(other.identity.NodeID), aether.ProtoWebSocket, false)
 	if err != nil {
 		t.Fatal(err)
 	}

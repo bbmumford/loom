@@ -13,7 +13,7 @@ import (
 )
 
 // The evaluator grades a peer-supplied transport label off gossiped latency
-// records. ParseProtocol discards its ok flag and returns ProtoNoiseUDP for any
+// records. ParseProtocol discards its ok flag and returns aether.ProtoNoise for any
 // unrecognised string, which GradeForProtocol scores GradeA — so before the
 // strict parse an unlabelled edge outranked every correctly-labelled one in the
 // max-selection that picks BestTransport.
@@ -52,8 +52,8 @@ func latRec(from, to, transport string) lad.LatencyRecord {
 // could not tell a strict parse from a lossy one.
 func TestAnUnrecognisedTransportLabelDoesNotOutrankARealOne(t *testing.T) {
 	got := gradeEvaluator(t,
-		latRec("node-a", "node-b", "websocket"), // a real GradeC edge
-		latRec("node-a", "node-b", "unknown"),   // the label this node emits itself
+		latRec("node-a", "node-b", "ws"),      // a real GradeC edge
+		latRec("node-a", "node-b", "unknown"), // the label this node emits itself
 	)
 	if got == nil {
 		t.Fatal("no report produced")
@@ -91,10 +91,10 @@ func TestAnUnrecognisedLabelStillCountsAsAnEdge(t *testing.T) {
 // simply broken grading for everyone.
 func TestRecognisedLabelsStillGradeAtTheirOwnClass(t *testing.T) {
 	for _, tc := range []struct{ transport, want string }{
-		{"noise-udp", "A"},
+		{"noise", "A"},
 		{"quic", "B"},
-		{"websocket", "C"},
-		{"gossip-tls", "C"},
+		{"ws", "C"},
+		{"tls", "C"},
 	} {
 		t.Run(tc.transport, func(t *testing.T) {
 			got := gradeEvaluator(t, latRec("node-a", "node-b", tc.transport))

@@ -117,7 +117,7 @@ func TestThePrivateIPLadderHonoursTheOverrideAndThePlatform(t *testing.T) {
 func privateNoiseUDPHosts(si *SwarmIntegration) map[string]bool {
 	out := map[string]bool{}
 	for _, a := range si.Publisher.Addresses() {
-		if a.Transport == swarmpb.Address_NOISE_UDP && a.Scope == "private" {
+		if a.Transport == swarmpb.Address_NOISE && a.Scope == "private" {
 			out[a.Host] = true
 		}
 	}

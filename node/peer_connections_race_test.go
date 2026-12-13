@@ -8,6 +8,8 @@ package node
 import (
 	"sync"
 	"testing"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Regression test for a confirmed data race.
@@ -122,7 +124,7 @@ func TestBothVariantsAgreeOnEveryCombination(t *testing.T) {
 			// And the decision must reach pickPath: same-region same-origin
 			// pairs get ONLY noise-UDP, per the hard rule.
 			path := m.pickPath(peer)
-			onlyUDP := len(path) == 1 && path[0] == ProtoNoiseUDP
+			onlyUDP := len(path) == 1 && path[0] == aether.ProtoNoise
 			if onlyUDP != tc.wantSameRO {
 				t.Errorf("pickPath returned %v (onlyUDP=%v) but sameRegionSameOrigin=%v — a "+
 					"same-region same-origin pair falling to the full cascade is the WS/edge-"+

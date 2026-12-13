@@ -56,7 +56,7 @@ func memberRecord(t *testing.T, nodeID, svc string) lad.Record {
 func latencyRecord(t *testing.T, from, to string) lad.Record {
 	t.Helper()
 	body, err := json.Marshal(lad.LatencyRecord{
-		FromNode: from, ToNode: to, RTTMs: 12, Transport: "websocket",
+		FromNode: from, ToNode: to, RTTMs: 12, Transport: "ws",
 		MeasuredAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if err != nil {

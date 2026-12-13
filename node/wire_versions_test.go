@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/ORBTR/aether/noise"
 	"github.com/bbmumford/loom/core/directory/gossip"
@@ -168,7 +168,7 @@ func TestByteStreamMeshSessionsRefuseAPeerWhoseLoomEntryDiffers(t *testing.T) {
 			}
 			accepted <- err
 		}()
-		sess, err := rt.SetupMeshSession(ctx, near, string(other.identity.NodeID), ProtoWebSocket, true)
+		sess, err := rt.SetupMeshSession(ctx, near, string(other.identity.NodeID), aether.ProtoWebSocket, true)
 		t.Cleanup(func() {
 			if sess != nil {
 				_ = sess.Close()
@@ -243,7 +243,7 @@ func TestAcceptMeshConnectionRefusesASessionWithoutLoomsEntries(t *testing.T) {
 			probe := wsSession()
 			budgetBefore := m.budget.CurrentTotal()
 			err := m.AcceptMeshConnection(ctx, AcceptMeshConnectionOpts{
-				NodeID: testNodeIDB, Proto: ProtoWebSocket, Session: mk(probe), IsInitiator: true,
+				NodeID: testNodeIDB, Proto: aether.ProtoWebSocket, Session: mk(probe), IsInitiator: true,
 			})
 			if !errors.Is(err, gossip.ErrWireProfile) {
 				t.Fatalf("err = %v, want gossip.ErrWireProfile", err)

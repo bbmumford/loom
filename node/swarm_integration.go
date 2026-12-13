@@ -782,7 +782,7 @@ func (rt *Runtime) advertiseSwarmListeners(si *SwarmIntegration) {
 	udpPort := rt.VL1UDPPort()
 	if udpPort > 0 {
 		if publicHost != "" {
-			si.AdvertiseLocalAddress(swarmpb.Address_NOISE_UDP, publicHost, uint32(udpPort), "", "public")
+			si.AdvertiseLocalAddress(swarmpb.Address_NOISE, publicHost, uint32(udpPort), "", "public")
 		}
 		// Same-fabric private endpoint: same UDP port, private IP. On
 		// Fly this is the 6PN ULA (fdaa:<org>:<net>:…). Receivers that
@@ -798,11 +798,11 @@ func (rt *Runtime) advertiseSwarmListeners(si *SwarmIntegration) {
 		// the NICs advertiseLocalInterfaces would otherwise find the
 		// platform address on; an equal host is one entry.
 		if privIP := rt.discoverPrivateIP(); privIP != "" {
-			si.AdvertiseLocalAddress(swarmpb.Address_NOISE_UDP, privIP, uint32(udpPort), "", "private")
+			si.AdvertiseLocalAddress(swarmpb.Address_NOISE, privIP, uint32(udpPort), "", "private")
 		}
 		if rt.cfg.Platform != nil {
 			if platformIP := rt.cfg.Platform.PrivateIP(); platformIP != "" {
-				si.AdvertiseLocalAddress(swarmpb.Address_NOISE_UDP, platformIP, uint32(udpPort), "", "private")
+				si.AdvertiseLocalAddress(swarmpb.Address_NOISE, platformIP, uint32(udpPort), "", "private")
 			}
 		}
 		// Multi-NIC enumeration: the private entry above is one
@@ -815,13 +815,14 @@ func (rt *Runtime) advertiseSwarmListeners(si *SwarmIntegration) {
 		rt.advertiseLocalInterfaces(si, udpPort)
 	}
 
-	// WSS + HTTPS endpoints ride the Fly edge at 443 with the public
-	// domain as SNI. Same {host, port} for both — different transport
-	// enum so dialers can pick the right path. Skip when we only have
-	// an IP (no DNS name → TLS validation would fail).
+	// The WebSocket path and the TLS bootstrap (an HTTPS request upgraded
+	// into a mesh session) ride the Fly edge at 443 with the public domain
+	// as SNI. Same {host, port} for both — different transport enum so
+	// dialers can pick the right path. Skip when we only have an IP (no DNS
+	// name → TLS validation would fail).
 	if rt.cfg.PublicDomain != "" {
-		si.AdvertiseLocalAddress(swarmpb.Address_WEBSOCKET, rt.cfg.PublicDomain, 443, rt.cfg.PublicDomain, "public")
-		si.AdvertiseLocalAddress(swarmpb.Address_HTTP, rt.cfg.PublicDomain, 443, rt.cfg.PublicDomain, "public")
+		si.AdvertiseLocalAddress(swarmpb.Address_WS, rt.cfg.PublicDomain, 443, rt.cfg.PublicDomain, "public")
+		si.AdvertiseLocalAddress(swarmpb.Address_TLS, rt.cfg.PublicDomain, 443, rt.cfg.PublicDomain, "public")
 	}
 }
 

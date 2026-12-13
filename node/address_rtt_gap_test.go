@@ -74,8 +74,8 @@ func indexAddresses(t *testing.T, addrs ...*swarmpb.Address) []DialCandidate {
 // ignores RTT entirely.
 func TestAddressRankingPrefersTheLowerRTTWithinATransportTier(t *testing.T) {
 	got := indexAddresses(t,
-		addrOf(swarmpb.Address_WEBSOCKET, "slow.example", 443, 250),
-		addrOf(swarmpb.Address_WEBSOCKET, "fast.example", 443, 5),
+		addrOf(swarmpb.Address_WS, "slow.example", 443, 250),
+		addrOf(swarmpb.Address_WS, "fast.example", 443, 5),
 	)
 	if got[0].Host != "fast.example" {
 		t.Fatalf("ranked %q first, want fast.example — the RTT hint is not "+
@@ -91,8 +91,8 @@ func TestAddressRankingPrefersTheLowerRTTWithinATransportTier(t *testing.T) {
 // node publishes as best-in-class.
 func TestAMeasuredAddressOutranksAnUnmeasuredOne(t *testing.T) {
 	got := indexAddresses(t,
-		addrOf(swarmpb.Address_WEBSOCKET, "unmeasured.example", 443, 0),
-		addrOf(swarmpb.Address_WEBSOCKET, "measured.example", 443, 5), // real 5ms
+		addrOf(swarmpb.Address_WS, "unmeasured.example", 443, 0),
+		addrOf(swarmpb.Address_WS, "measured.example", 443, 5), // real 5ms
 	)
 	if got[0].Host != "measured.example" {
 		t.Fatalf("ranked %q first, want measured.example — an ABSENT RTT hint is "+
@@ -107,8 +107,8 @@ func TestAMeasuredAddressOutranksAnUnmeasuredOne(t *testing.T) {
 // unmeasured still gets its full candidate set in its published order.
 func TestWithNoMeasurementsAtAllArrivalOrderIsPreserved(t *testing.T) {
 	got := indexAddresses(t,
-		addrOf(swarmpb.Address_WEBSOCKET, "first.example", 443, 0),
-		addrOf(swarmpb.Address_WEBSOCKET, "second.example", 443, 0),
+		addrOf(swarmpb.Address_WS, "first.example", 443, 0),
+		addrOf(swarmpb.Address_WS, "second.example", 443, 0),
 	)
 	if len(got) != 2 {
 		t.Fatalf("got %d candidates, want 2 — the fail-closed ordering must never "+
@@ -125,8 +125,8 @@ func TestWithNoMeasurementsAtAllArrivalOrderIsPreserved(t *testing.T) {
 // would silently demote the mesh's best transport behind its fallback.
 func TestTheRTTDiscriminatorNeverOutranksTransportPriority(t *testing.T) {
 	got := indexAddresses(t,
-		addrOf(swarmpb.Address_WEBSOCKET, "measured-ws.example", 443, 5),
-		addrOf(swarmpb.Address_NOISE_UDP, "unmeasured-udp.example", 41641, 0),
+		addrOf(swarmpb.Address_WS, "measured-ws.example", 443, 5),
+		addrOf(swarmpb.Address_NOISE, "unmeasured-udp.example", 41641, 0),
 	)
 	if got[0].Host != "unmeasured-udp.example" {
 		t.Fatalf("ranked %q first, want unmeasured-udp.example — the RTT "+

@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // pruneStalePeers keeps a peer whose drainState is anything other than
@@ -67,7 +69,7 @@ func TestCompletingADrainReturnsThePeerToTheSweep(t *testing.T) {
 	m := &ConnectionManager{peers: map[string]*peerConn{}, budget: DefaultConnectionBudget()}
 	p := prunablePeer(PeerDisconnected, time.Now().Add(-2*stalePeerTTL))
 	p.drainState = DrainStarted
-	p.transports = map[Protocol]*transportConn{}
+	p.transports = map[aether.Protocol]*transportConn{}
 	m.peers["peer-a"] = p
 
 	// closeDrainedConnection is what the drain monitor calls on completion.
@@ -109,14 +111,14 @@ func TestRebalanceMarksThePeerBeforeStartingItsDrain(t *testing.T) {
 	p := &peerConn{
 		nodeID:    "peer-a",
 		state:     PeerConnected,
-		protocol:  ProtoWebSocket,
+		protocol:  aether.ProtoWebSocket,
 		connCount: 3, // above any target the default budget permits
-		transports: map[Protocol]*transportConn{
-			ProtoWebSocket: {protocol: ProtoWebSocket, grade: GradeC, connectedAt: time.Now()},
-			ProtoTLS:       {protocol: ProtoTLS, grade: GradeC, connectedAt: time.Now()},
+		transports: map[aether.Protocol]*transportConn{
+			aether.ProtoWebSocket: {protocol: aether.ProtoWebSocket, grade: GradeC, connectedAt: time.Now()},
+			aether.ProtoTLS:       {protocol: aether.ProtoTLS, grade: GradeC, connectedAt: time.Now()},
 			// Grade B: better than C, so the dual-Grade-C preservation does not
 			// fire, and not Grade A, so the peer is still drainable.
-			ProtoGRPC: {protocol: ProtoGRPC, grade: GradeB, connectedAt: time.Now()},
+			aether.ProtoGRPC: {protocol: aether.ProtoGRPC, grade: GradeB, connectedAt: time.Now()},
 		},
 	}
 	m.peers["peer-a"] = p

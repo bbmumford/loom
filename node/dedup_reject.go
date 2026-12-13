@@ -20,10 +20,10 @@ const dedupRejectEvictTTL = 10 * time.Minute
 // dedup-reject blanket-blocks noise-UDP upgrade dials for the full
 // 3-minute cooldown.
 //
-// protoTag is a stable per-protocol string. Callers passing aether
-// sessions can use `session.Protocol().String()`; callers using
-// node.Protocol can use `mapProtocol(proto).String()` or a hand-written
-// label. The composite-key approach (vs map[string]map[Protocol]) keeps
+// protoTag is the protocol's aether.Protocol name: callers holding a
+// session pass `session.Protocol().String()`, callers holding a protocol
+// pass `proto.String()`. The composite-key approach (vs
+// map[string]map[aether.Protocol]) keeps
 // one flat string-keyed map, so a single lock and a single range loop
 // cover every entry.
 func dedupRejectKey(nodeID, protoTag string) string {

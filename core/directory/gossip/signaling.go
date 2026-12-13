@@ -17,7 +17,7 @@ type ConnectionOffer struct {
 	// WantDirectConnect signals that the sender wants a direct connection.
 	WantDirectConnect bool `json:"wantDirect,omitempty"`
 
-	// OfferedTransports lists transports the sender can accept (e.g., "noise-udp", "websocket").
+	// OfferedTransports lists transports the sender can accept, by aether name (e.g., "noise", "ws").
 	// Empty means "any available".
 	OfferedTransports []string `json:"offeredTransports,omitempty"`
 

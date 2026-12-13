@@ -5,7 +5,11 @@
 
 package node
 
-import "testing"
+import (
+	"testing"
+
+	aether "github.com/ORBTR/aether"
+)
 
 // stuckPeer is a peer whose sessions the stall detector killed. Its region is
 // unknown, so it is not same-region same-origin with this node.
@@ -19,22 +23,22 @@ func TestStuckKillsHoldAProtocolOffForTheDialerAndTheUpgrader(t *testing.T) {
 	m := trackedManager()
 	peer := stuckPeer()
 	for i := 0; i < stickyStuckThreshold-1; i++ {
-		m.noteStuckProto(peer, ProtoNoiseUDP)
+		m.noteStuckProto(peer, aether.ProtoNoise)
 	}
-	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	if !m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("%d stuck-kills held noise-UDP off; it takes %d", stickyStuckThreshold-1, stickyStuckThreshold)
 	}
-	m.noteStuckProto(peer, ProtoNoiseUDP)
-	if m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	m.noteStuckProto(peer, aether.ProtoNoise)
+	if m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("noise-UDP is still dialled after %d stuck-kills within the window", stickyStuckThreshold)
 	}
-	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("dialIsSuppressed does not report the held-off protocol")
 	}
-	if !m.tryDial(testNodeIDA, ProtoWebSocket) {
+	if !m.tryDial(testNodeIDA, aether.ProtoWebSocket) {
 		t.Fatal("the peer's WebSocket transport is held off by noise-UDP's stuck-kills")
 	}
-	if !m.tryDial(testNodeIDB, ProtoNoiseUDP) {
+	if !m.tryDial(testNodeIDB, aether.ProtoNoise) {
 		t.Fatal("another peer's noise-UDP is held off by this peer's stuck-kills")
 	}
 }
@@ -47,13 +51,13 @@ func TestASameRegionSameOriginPeersNoiseUDPIsNeverHeldOff(t *testing.T) {
 	m.selfRegion = "syd"
 	peer := &peerConn{nodeID: testNodeIDA, peerRegion: "syd"}
 	for i := 0; i < stickyStuckThreshold+1; i++ {
-		m.noteStuckProto(peer, ProtoNoiseUDP)
-		m.noteStuckProto(peer, ProtoWebSocket)
+		m.noteStuckProto(peer, aether.ProtoNoise)
+		m.noteStuckProto(peer, aether.ProtoWebSocket)
 	}
-	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	if !m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("a same-region same-origin peer's noise-UDP is held off")
 	}
-	if m.tryDial(testNodeIDA, ProtoWebSocket) {
+	if m.tryDial(testNodeIDA, aether.ProtoWebSocket) {
 		t.Fatal("the same peer's WebSocket transport is not held off after its stuck-kills")
 	}
 }
@@ -61,7 +65,7 @@ func TestASameRegionSameOriginPeersNoiseUDPIsNeverHeldOff(t *testing.T) {
 // gossipSucceeds is the gossip-success path's stuck accounting for one
 // exchange on proto, as AcceptMeshConnection's gossip loop does it: the
 // peer's success count, then noteStuckRecovery.
-func gossipSucceeds(m *ConnectionManager, peer *peerConn, proto Protocol) {
+func gossipSucceeds(m *ConnectionManager, peer *peerConn, proto aether.Protocol) {
 	peer.successCount++
 	m.noteStuckRecovery(peer, proto)
 }
@@ -72,19 +76,19 @@ func TestRecoveryReleasesAHeldOffProtocol(t *testing.T) {
 	m := trackedManager()
 	peer := stuckPeer()
 	for i := 0; i < stickyStuckThreshold; i++ {
-		m.noteStuckProto(peer, ProtoNoiseUDP)
+		m.noteStuckProto(peer, aether.ProtoNoise)
 	}
-	if m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	if m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("noise-UDP is not held off after its stuck-kills")
 	}
 	for i := 0; i < stuckRecoverySuccesses-1; i++ {
-		gossipSucceeds(m, peer, ProtoNoiseUDP)
+		gossipSucceeds(m, peer, aether.ProtoNoise)
 	}
-	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("noise-UDP is released after %d successes on it; it takes %d", stuckRecoverySuccesses-1, stuckRecoverySuccesses)
 	}
-	gossipSucceeds(m, peer, ProtoNoiseUDP)
-	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	gossipSucceeds(m, peer, aether.ProtoNoise)
+	if !m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("noise-UDP is still held off after the peer recovered on it")
 	}
 }
@@ -95,9 +99,9 @@ func TestRecoveryReleasesAHeldOffProtocol(t *testing.T) {
 func interleave(m *ConnectionManager, peer *peerConn, rounds int) {
 	for i := 0; i < rounds; i++ {
 		for j := 0; j < stuckRecoverySuccesses; j++ {
-			gossipSucceeds(m, peer, ProtoWebSocket)
+			gossipSucceeds(m, peer, aether.ProtoWebSocket)
 		}
-		gossipSucceeds(m, peer, ProtoNoiseUDP)
+		gossipSucceeds(m, peer, aether.ProtoNoise)
 	}
 }
 
@@ -110,20 +114,20 @@ func TestOtherTransportsSuccessesNeverReleaseAHeldOffProtocol(t *testing.T) {
 	m := trackedManager()
 	peer := stuckPeer()
 	for i := 0; i < 2*stuckRecoverySuccesses; i++ {
-		gossipSucceeds(m, peer, ProtoNoiseUDP)
+		gossipSucceeds(m, peer, aether.ProtoNoise)
 	}
 	for i := 0; i < stickyStuckThreshold; i++ {
-		m.noteStuckProto(peer, ProtoNoiseUDP)
+		m.noteStuckProto(peer, aether.ProtoNoise)
 	}
 	interleave(m, peer, stuckRecoverySuccesses-1)
-	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("noise-UDP is released after %d successes on it interleaved with WebSocket's; it takes %d on noise-UDP", stuckRecoverySuccesses-1, stuckRecoverySuccesses)
 	}
-	if got := peer.stuckCount[ProtoNoiseUDP]; got != stickyStuckThreshold {
+	if got := peer.stuckCount[aether.ProtoNoise]; got != stickyStuckThreshold {
 		t.Fatalf("noise-UDP's stuck count is %d after WebSocket's successes, want %d", got, stickyStuckThreshold)
 	}
-	gossipSucceeds(m, peer, ProtoNoiseUDP)
-	if m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	gossipSucceeds(m, peer, aether.ProtoNoise)
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("noise-UDP is still held off after %d successes on it since its last stuck-kill", stuckRecoverySuccesses)
 	}
 }
@@ -136,11 +140,11 @@ func TestOtherTransportsSuccessesKeepAProtocolsStuckKills(t *testing.T) {
 	m := trackedManager()
 	peer := stuckPeer()
 	for i := 0; i < stickyStuckThreshold-1; i++ {
-		m.noteStuckProto(peer, ProtoNoiseUDP)
+		m.noteStuckProto(peer, aether.ProtoNoise)
 	}
 	interleave(m, peer, stuckRecoverySuccesses-1)
-	m.noteStuckProto(peer, ProtoNoiseUDP)
-	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	m.noteStuckProto(peer, aether.ProtoNoise)
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatalf("noise-UDP is not held off after %d stuck-kills; WebSocket's successes erased the earlier ones", stickyStuckThreshold)
 	}
 }

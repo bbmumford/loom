@@ -70,12 +70,9 @@ func (rt *Runtime) forwarderLookup() noise.ForwarderLookup {
 			return nil, false
 		}
 		for _, a := range addrs {
-			// 🛑 RawProtocol, NOT Protocol. The port normalises the reach
-			// layer's "udp" to the address table's "noise-udp"; matching the
-			// normalised value here would select NOTHING, silently disabling
-			// 6PN direct dialling so every peer falls back to relay with no
-			// error anywhere. The raw tier exists for exactly this comparison.
-			if a.Scope != "private" || a.RawProtocol != "udp" {
+			// A private Noise address is a 6PN direct-dial candidate; the
+			// port carries the transport under the producer's own name.
+			if a.Scope != "private" || a.Protocol != aether.ProtoNoise.String() {
 				continue
 			}
 			udp, ok := parseSixPNUDPAddr(a)
@@ -95,7 +92,7 @@ func (rt *Runtime) forwarderLookup() noise.ForwarderLookup {
 //
 // `ip.IsPrivate()` alone is too wide: it covers all of fc00::/7 (the
 // full IPv6 ULA range). A node running Tailscale on the same host can
-// publish a fd7a:.. address with Scope:"private",Proto:"udp";
+// publish a fd7a:.. address with Scope:"private",Proto:"noise";
 // forwarderLookup would accept it and the hairpin would route into
 // Tailscale's overlay instead of Fly's 6PN, where the target machine
 // isn't reachable. The strict fdaa::/8 match is the same policy

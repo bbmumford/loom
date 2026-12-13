@@ -38,8 +38,8 @@ func peerRecord(t *testing.T, id ports.NodeID, pub ed25519.PublicKey, hlc uint64
 		},
 		RpcHandlers: []string{"hstles." + service + ".ping"},
 		Addresses: []*swarmpb.Address{
-			{Transport: swarmpb.Address_WEBSOCKET, Host: "203.0.113.7", Port: 443},
-			{Transport: swarmpb.Address_NOISE_UDP, Host: "fdaa::7", Port: 41641},
+			{Transport: swarmpb.Address_WS, Host: "203.0.113.7", Port: 443},
+			{Transport: swarmpb.Address_NOISE, Host: "fdaa::7", Port: 41641},
 		},
 	}
 	body, err := proto.Marshal(pr)
@@ -68,7 +68,7 @@ func peerBodyWithPartition(t *testing.T, pub ed25519.PublicKey, roles []string, 
 		},
 		RpcHandlers: []string{"hstles." + service + ".ping"},
 		Addresses: []*swarmpb.Address{
-			{Transport: swarmpb.Address_WEBSOCKET, Host: "203.0.113.8", Port: 443},
+			{Transport: swarmpb.Address_WS, Host: "203.0.113.8", Port: 443},
 		},
 	}
 	body, err := proto.Marshal(pr)
@@ -114,7 +114,7 @@ func TestSwarmDirectoryProjectionAndViews(t *testing.T) {
 		t.Fatalf("auth nodes = %v", nodes)
 	}
 	reach, _ := d.Reach(ctx, testPartitionID, idA)
-	if len(reach) != 2 || reach[0].Protocol != "noise-udp" || reach[1].Protocol != "ws" {
+	if len(reach) != 2 || reach[0].Protocol != "noise" || reach[1].Protocol != "ws" {
 		t.Fatalf("reach (priority order broken) = %+v", reach)
 	}
 	adverts, _ := d.HandlersByName(ctx, testPartitionID, "hstles.auth-svc.ping")

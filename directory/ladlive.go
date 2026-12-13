@@ -247,9 +247,9 @@ func (d *LADDirectory) RoleAdverts(ctx context.Context, partition ports.Partitio
 }
 
 // Reach flattens the node's signed ReachRecord addresses into priority-ordered
-// dial candidates. The reach layer names the Noise transport "udp" while the
-// mesh address table names it "noise-udp"; that mapping is normalised here and
-// must stay consistent with transportString (swarmlive.go).
+// dial candidates. The reach layer names each transport by its aether name,
+// the same name SwarmDirectory derives from a swarm advertisement
+// (transportString, swarmlive.go), so the projection carries it unchanged.
 func (d *LADDirectory) Reach(ctx context.Context, partition ports.Partition, id ports.NodeID) ([]ports.ReachAddress, error) {
 	rs, err := d.cache.Reach(ctx, string(partition), ladcache.ReachQuery{NodeID: string(id)})
 	if err != nil {
@@ -258,26 +258,15 @@ func (d *LADDirectory) Reach(ctx context.Context, partition ports.Partition, id 
 	var out []ports.ReachAddress
 	for _, r := range rs {
 		for _, a := range r.Addresses {
-			proto := normaliseReachProto(a.Proto)
 			out = append(out, ports.ReachAddress{
-				Protocol:     proto,
+				Protocol:     a.Proto,
 				Address:      net.JoinHostPort(a.Host, strconv.Itoa(a.Port)),
 				Scope:        a.Scope,
-				Priority:     reachPriority(proto),
+				Priority:     reachPriority(a.Proto),
 				NATMapping:   r.NATMapping,
 				NATFiltering: r.NATFiltering,
-				// Raw tier: the producer's own vocabulary, unnormalised.
-				//
-				// 🛑 normaliseReachProto RENAMES "udp" -> "noise-udp". A
-				// consumer matching the reach layer's own name — forwarder.go
-				// selects 6PN candidates with `Proto != "udp"` — matches
-				// NOTHING against Protocol, and nothing errors: direct
-				// dialling simply stops and every peer falls back to relay.
-				// Compare against RawProtocol, never Protocol, when you mean
-				// the producer's name.
-				RawProtocol: a.Proto,
-				Host:        a.Host,
-				Port:        a.Port,
+				Host:         a.Host,
+				Port:         a.Port,
 			})
 		}
 	}

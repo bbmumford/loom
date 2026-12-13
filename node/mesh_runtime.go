@@ -11,7 +11,7 @@ import (
 	"slices"
 	"sync/atomic"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/adapter"
 	"github.com/bbmumford/loom/core/directory/gossip"
 	"github.com/bbmumford/loom/core/streams"
@@ -76,8 +76,8 @@ func meshSessionFactory(peerID meshPeerID) func(net.Conn, aether.Protocol, aethe
 // naming any node but the one dialled (provedTLSDial). A gRPC dial sends this
 // node's signed identity and checks none from the server, which the session
 // names by the dial target's ID, so it builds under statedPeerID.
-func dialedPeerID(proto Protocol) meshPeerID {
-	if proto == ProtoGRPC {
+func dialedPeerID(proto aether.Protocol) meshPeerID {
+	if proto == aether.ProtoGRPC {
 		return statedPeerID
 	}
 	return provedPeerID
@@ -110,24 +110,21 @@ func dialedPeerID(proto Protocol) meshPeerID {
 // logging) reaches the adapter. Override via Runtime.SetSessionOptions
 // before the first session is established.
 func (rt *Runtime) SetupMeshSession(ctx context.Context, conn net.Conn, nodeID string,
-	proto Protocol, isInitiator bool) (aether.Session, error) {
+	proto aether.Protocol, isInitiator bool) (aether.Session, error) {
 	return rt.setupMeshSession(ctx, conn, nodeID, proto, isInitiator, provedPeerID)
 }
 
 // setupMeshSession is SetupMeshSession with peerID, what the conn proved about
 // nodeID (meshSessionFactory). DialAndAcceptMesh passes dialedPeerID(proto).
 func (rt *Runtime) setupMeshSession(ctx context.Context, conn net.Conn, nodeID string,
-	proto Protocol, isInitiator bool, peerID meshPeerID) (aether.Session, error) {
-
-	// Map node Protocol to aether.Protocol
-	transportProto := mapProtocol(proto)
+	proto aether.Protocol, isInitiator bool, peerID meshPeerID) (aether.Session, error) {
 
 	opts := rt.sessionOpts
 	opts.WireVersions = meshWireVersions(opts.WireVersions)
 	opts.ClaimedStreams = meshClaimedStreams(opts.ClaimedStreams)
 
 	// Create transport-appropriate adapter
-	session, err := meshSessionFactory(peerID)(conn, transportProto,
+	session, err := meshSessionFactory(peerID)(conn, proto,
 		rt.identity.NodeID, aether.NodeID(nodeID), opts)
 	if err != nil {
 		return nil, err
@@ -249,7 +246,7 @@ func closeRefusedMeshSession(ctx context.Context, s aether.Session) {
 // receiver waits up to a scanAndConnect cycle (20s) for the next swarm
 // PeerRecord to fill it in.
 func (rt *Runtime) AcceptIncomingMeshSession(ctx context.Context, conn net.Conn,
-	nodeID string, proto Protocol, bootstrapHost string, serviceName, region, roles string) {
+	nodeID string, proto aether.Protocol, bootstrapHost string, serviceName, region, roles string) {
 
 	dbgNodeTLS.Printf("incoming Aether session: node=%s proto=%s", truncID(nodeID), proto)
 	session, err := rt.SetupMeshSession(ctx, conn, nodeID, proto, false)
@@ -299,7 +296,7 @@ const (
 )
 
 func (rt *Runtime) DialAndAcceptMesh(ctx context.Context, conn net.Conn,
-	nodeID string, region string, proto Protocol, bootstrapHost string, serviceName, roles string,
+	nodeID string, region string, proto aether.Protocol, bootstrapHost string, serviceName, roles string,
 	owns ownsConnectingState) {
 
 	session, err := rt.setupMeshSession(ctx, conn, nodeID, proto, true, dialedPeerID(proto))
@@ -386,38 +383,12 @@ func (rt *Runtime) DialAndAcceptMesh(ctx context.Context, conn net.Conn,
 // had concurrently marked the same peer PeerConnecting would otherwise clear
 // that live attempt and scanAndConnect would re-dial a peer already being
 // dialled.
-func (rt *Runtime) recordFailedMeshDial(nodeID string, proto Protocol, owns ownsConnectingState) {
+func (rt *Runtime) recordFailedMeshDial(nodeID string, proto aether.Protocol, owns ownsConnectingState) {
 	if rt.connMgr == nil {
 		return
 	}
 	rt.connMgr.recordDialFailure(nodeID, proto)
 	if bool(owns) {
 		rt.connMgr.resetConnectingState(nodeID)
-	}
-}
-
-// mapProtocol converts node.Protocol to aether.Protocol.
-// mapProtocol selects the aether transport adapter for a node protocol.
-//
-// 🔴 LOSSY BY DESIGN — DO NOT KEY PER-PROTOCOL STATE ON THE RESULT. ProtoTLS
-// and ProtoWebSocket both return aether.ProtoWebSocket because they share one
-// reliable-stream adapter, so the output cannot distinguish them. Used as a map
-// key it merges two dial paths into one bucket and a failure on either
-// suppresses both. Where a key is wanted, use the node Protocol directly —
-// dialKeyFor in multipath_dial.go is the shape to copy.
-func mapProtocol(p Protocol) aether.Protocol {
-	switch p {
-	case ProtoNoiseUDP:
-		return aether.ProtoNoise
-	case ProtoQUIC:
-		return aether.ProtoQUIC
-	case ProtoWebSocket:
-		return aether.ProtoWebSocket
-	case ProtoGRPC:
-		return aether.ProtoGRPC
-	case ProtoTLS:
-		return aether.ProtoWebSocket // TLS uses same adapter as WS (both reliable stream)
-	default:
-		return aether.ProtoUnknown
 	}
 }

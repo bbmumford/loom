@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	aether "github.com/ORBTR/aether"
 	lad "github.com/bbmumford/ledger"
 	"github.com/bbmumford/loom/ports"
 )
@@ -148,81 +149,25 @@ func ladWatermark(r lad.Record) ports.Watermark {
 	return ports.Watermark(r.Timestamp.UnixNano())
 }
 
-// normaliseReachProto maps reach-layer transport names onto the mesh address
-// table's names. The reach layer calls the Noise transport "udp".
+// reachPriority ranks a transport by its aether name; lower sorts first,
+// matching both LADDirectory.Reach and SwarmDirectory.Reach, which each sort
+// ascending: Noise, WebSocket, gRPC, then the TLS bootstrap. A name
+// aether.ParseProtocol does not read, and a protocol neither directory ranks,
+// takes 9 and sorts LAST, so an unrecognised address never outranks a known
+// one.
 //
-// 🛑 EVERY ALIAS BELOW IS A STRING A PRODUCER ACTUALLY WRITES, and two of them
-// carry the ranking, because without them the input falls SILENTLY toward
-// "unknown transport":
-//
-//   - "wss"   — node/lad_reach_bridge.go addressProtoToReach(WEBSOCKET).
-//   - "https" — the same function for Address_HTTP, which every node with a
-//     public domain advertises from node/swarm_integration.go.
-//
-// Without those two cases both fall through this default and reach
-// reachPriority as unrecognised, scoring 9 — BELOW every ranked transport —
-// so the ordering this package documents ("noise-udp" > "ws" > "grpc" >
-// "http") would not be the ordering it produced (udp=0 ws=9 grpc=2 http=9).
-//
-// 🔑 The case for "ws" matches a string NO producer writes (measured across
-// all 16 module roots: "udp" x13, "tls" x2, "wss" x1, "ws" ZERO), so a test
-// fixture that uses "ws" is written to this reader rather than to the wire.
-//
-// 🛑🛑 THIS MAPPING IS LOSSY IN A SECURITY DIMENSION — READ BEFORE EXTENDING IT.
-// "wss"->"ws" and "https"->"http" ERASE THE TLS DISTINCTION.
-// That is harmless ONLY while no producer writes bare "ws" or bare "http",
-// and this alias bakes that census in as an assumption.
-//
-// ⇒ THE MOMENT ANY PRODUCER EMITS BARE "ws" OR "http", secure and insecure
-// transports collapse to ONE RANK and the dialer may prefer the UNENCRYPTED
-// peer. At that point "wss"/"https" MUST outrank their bare forms. This is a
-// merge of two security classes wearing the costume of a naming tidy-up.
-//
-// ⚠ "tls" is deliberately NOT aliased and NOT ranked. It is NOT vestigial: it
-// has a ProtoTLS constant and live dial and accept paths in
-// node/peer_connections.go, and node/runtime.go's transport grade list
-// grades it "B", the SAME as websocket and ABOVE grpc's "C". reachPriority
-// ranks grpc=2 and leaves tls unknown at 9, so THE TWO RANKINGS IN THIS REPO
-// DISAGREE about tls-vs-grpc.
-//
-// It is still not ranked here, because a rank asserts dialability AND a
-// position, and "tls" has no Address_Transport counterpart.
-//
-// TODO: decide whether "tls" pairs with an Address_Transport value; that is a
-// wire decision, not a mapping one, and a rank here follows from it.
-func normaliseReachProto(p string) string {
-	switch strings.ToLower(p) {
-	case "udp", "noise-udp":
-		return "noise-udp"
-	case "ws", "wss", "websocket":
-		return "ws"
-	case "http", "https":
-		return "http"
-	default:
-		return strings.ToLower(p)
-	}
-}
-
-// reachPriority ranks a NORMALISED transport name; lower sorts first, matching
-// both LADDirectory.Reach and SwarmDirectory.Reach, which each sort ascending.
-//
-// 🛑 Feed this the output of normaliseReachProto, never a raw producer string.
-// The default of 9 exists so an unknown transport sorts LAST, and that is also
-// what makes an unnormalised input silently harmless-looking: it does not
-// error, it just ranks the transport worst.
-//
-// ⚠ The sibling node.transportPriority has the OPPOSITE polarity (noise-udp=4,
+// ⚠ The sibling node.transportPriority has the OPPOSITE polarity (noise=4,
 // higher-is-better) and sorts with `>`. Same concept, same name shape, inverted
 // scale, different package — do not carry an intuition from one to the other.
 func reachPriority(proto string) int {
-	switch proto {
-	case "noise-udp":
+	switch aether.ParseProtocol(proto) {
+	case aether.ProtoNoise:
 		return 0
-	case "ws":
+	case aether.ProtoWebSocket:
 		return 1
-	case "grpc":
+	case aether.ProtoGRPC:
 		return 2
-	case "http":
+	case aether.ProtoTLS:
 		return 3
 	default:
 		return 9

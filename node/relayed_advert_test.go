@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/loom/meshswarm"
 	"github.com/bbmumford/loom/pkg/rpc"
 	"github.com/bbmumford/loom/ports"
@@ -173,7 +174,7 @@ func joinRelayTestSeed(t *testing.T, rt *Runtime, host string, roots *x509.CertP
 	if err != nil {
 		t.Fatalf("JoinSeed: %v", err)
 	}
-	go rt.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
+	go rt.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", aether.ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
 }
 
 // holdsRelayTestAdvert reports whether reader's live directory holds server's

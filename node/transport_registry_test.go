@@ -8,6 +8,8 @@ package node
 import (
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Covers the per-peer TRANSPORT REGISTRY — the layer beneath sessions, where
@@ -26,7 +28,7 @@ import (
 // the fixture and not about the registry.
 const tregNodeID = "3f2a9c1e4b8d7605f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708"
 
-func tregTransport(proto Protocol, g Grade, dormant bool) *transportConn {
+func tregTransport(proto aether.Protocol, g Grade, dormant bool) *transportConn {
 	return &transportConn{
 		protocol:    proto,
 		grade:       g,
@@ -49,21 +51,21 @@ func tregPeer() *peerConn {
 func TestAddTransportInstallsTheFreshestTransportRegardlessOfGrade(t *testing.T) {
 	p := tregPeer()
 
-	best := tregTransport(ProtoWebSocket, GradeA, false)
+	best := tregTransport(aether.ProtoWebSocket, GradeA, false)
 	p.addTransport(best)
-	if p.transports[ProtoWebSocket] != best {
+	if p.transports[aether.ProtoWebSocket] != best {
 		t.Fatal("premise wrong: the first transport was not installed at all")
 	}
 
 	// A STRICTLY LOWER grade, same protocol key. A grade guard would refuse
 	// it; addTransport's unconditional assignment installs it.
-	worse := tregTransport(ProtoWebSocket, GradeC, false)
+	worse := tregTransport(aether.ProtoWebSocket, GradeC, false)
 	if !best.grade.BetterThan(worse.grade) {
 		t.Fatal("premise wrong: the two fixtures do not straddle a grade boundary")
 	}
 	p.addTransport(worse)
 
-	if got := p.transports[ProtoWebSocket]; got != worse {
+	if got := p.transports[aether.ProtoWebSocket]; got != worse {
 		t.Fatalf("a lower-grade transport did NOT replace the higher-grade one "+
 			"(slot holds %p, want the fresher %p) — a grade guard has been "+
 			"reintroduced into addTransport's unconditional assignment", got, worse)
@@ -87,7 +89,7 @@ func TestAddTransportCollapsesAnEscalatedReconnectBackoff(t *testing.T) {
 	p := tregPeer()
 	p.reconnectDelay = maxCooldown
 
-	p.addTransport(tregTransport(ProtoNoiseUDP, GradeA, false))
+	p.addTransport(tregTransport(aether.ProtoNoise, GradeA, false))
 
 	if p.reconnectDelay != baseCooldown {
 		t.Fatalf("reconnectDelay = %v after a transport landed, want the boot "+
@@ -107,18 +109,18 @@ func TestAddTransportCollapsesAnEscalatedReconnectBackoff(t *testing.T) {
 // peer.transports would stop seeing a live path.
 func TestRemoveTransportWillNotEvictAFresherSessionsSlot(t *testing.T) {
 	p := tregPeer()
-	stale := tregTransport(ProtoNoiseUDP, GradeA, false)
-	fresh := tregTransport(ProtoNoiseUDP, GradeA, false)
+	stale := tregTransport(aether.ProtoNoise, GradeA, false)
+	fresh := tregTransport(aether.ProtoNoise, GradeA, false)
 
 	p.addTransport(stale)
 	p.addTransport(fresh) // same protocol key: fresh now owns the slot
-	if p.transports[ProtoNoiseUDP] != fresh {
+	if p.transports[aether.ProtoNoise] != fresh {
 		t.Fatal("premise wrong: the fresher session never took the slot")
 	}
 
-	allDead := p.removeTransport(ProtoNoiseUDP, stale)
+	allDead := p.removeTransport(aether.ProtoNoise, stale)
 
-	if p.transports[ProtoNoiseUDP] != fresh {
+	if p.transports[aether.ProtoNoise] != fresh {
 		t.Fatal("the STALE session's cleanup evicted the FRESH session's slot — " +
 			"peer.transports now shows no path for a protocol that has a live one, " +
 			"and every scan-loop gate reading it goes blind")
@@ -134,11 +136,11 @@ func TestRemoveTransportWillNotEvictAFresherSessionsSlot(t *testing.T) {
 // would leak the slot and keep a dead peer looking connected.
 func TestRemoveTransportWithNilForceDeletesBySlot(t *testing.T) {
 	p := tregPeer()
-	p.addTransport(tregTransport(ProtoGRPC, GradeB, false))
+	p.addTransport(tregTransport(aether.ProtoGRPC, GradeB, false))
 
-	allDead := p.removeTransport(ProtoGRPC, nil)
+	allDead := p.removeTransport(aether.ProtoGRPC, nil)
 
-	if _, still := p.transports[ProtoGRPC]; still {
+	if _, still := p.transports[aether.ProtoGRPC]; still {
 		t.Fatal("the nil force-delete left the slot populated")
 	}
 	if !allDead {
@@ -153,18 +155,18 @@ func TestRemoveTransportWithNilForceDeletesBySlot(t *testing.T) {
 // reported all-dead when its active one goes.
 func TestAllDeadIgnoresASurvivingDormantTransport(t *testing.T) {
 	p := tregPeer()
-	active := tregTransport(ProtoNoiseUDP, GradeA, false)
-	dormant := tregTransport(ProtoWebSocket, GradeC, true)
+	active := tregTransport(aether.ProtoNoise, GradeA, false)
+	dormant := tregTransport(aether.ProtoWebSocket, GradeC, true)
 	p.addTransport(active)
 	p.addTransport(dormant)
 
-	if p.removeTransport(ProtoNoiseUDP, active) != true {
+	if p.removeTransport(aether.ProtoNoise, active) != true {
 		t.Fatal("a peer whose only remaining transport is DORMANT was reported " +
 			"still-alive — dormant is a routing flag, not a usable path, so the " +
 			"peer will never be re-dialled and the fallback is never reactivated")
 	}
 	// The dormant entry must survive the removal: it is the fallback.
-	if p.transports[ProtoWebSocket] != dormant {
+	if p.transports[aether.ProtoWebSocket] != dormant {
 		t.Fatal("removing the active transport also dropped the dormant fallback")
 	}
 }
@@ -210,9 +212,9 @@ func TestHasActiveTransportAnswersFromStateOnlyWhileTheMapIsNil(t *testing.T) {
 
 	emptied := tregPeer()
 	emptied.state = PeerConnected // identical state to the case above
-	tc := tregTransport(ProtoQUIC, GradeB, false)
+	tc := tregTransport(aether.ProtoQUIC, GradeB, false)
 	emptied.addTransport(tc)
-	emptied.removeTransport(ProtoQUIC, tc)
+	emptied.removeTransport(aether.ProtoQUIC, tc)
 	if emptied.transports == nil {
 		t.Fatal("premise wrong: the map went back to nil, so both halves of this " +
 			"test are the same case and the asymmetry is untested")
@@ -230,14 +232,14 @@ func TestGetDormantTransportSelectsOnlyDormantEntries(t *testing.T) {
 		t.Fatal("a peer with a nil transport map offered a dormant transport")
 	}
 
-	active := tregTransport(ProtoNoiseUDP, GradeA, false)
+	active := tregTransport(aether.ProtoNoise, GradeA, false)
 	p.addTransport(active)
 	if got := p.getDormantTransport(); got != nil {
 		t.Fatalf("an ACTIVE transport was offered for reactivation (%v) — "+
 			"reactivating a path that is already carrying traffic", got.protocol)
 	}
 
-	dormant := tregTransport(ProtoWebSocket, GradeC, true)
+	dormant := tregTransport(aether.ProtoWebSocket, GradeC, true)
 	p.addTransport(dormant)
 	if got := p.getDormantTransport(); got != dormant {
 		t.Fatalf("getDormantTransport returned %v, want the sole dormant entry", got)
@@ -271,45 +273,26 @@ func TestPromoteGradeIsAMonotonicHighWaterMark(t *testing.T) {
 	}
 }
 
-// The wire vocabulary. A protocol name that does not survive String→Parse is
-// a silent downgrade, not an error: ParseProtocol's documented default is
-// ProtoNoiseUDP, so any unrecognised name becomes a UDP dial attempt.
-func TestProtocolVocabularyRoundTripsAndDefaultsToUDP(t *testing.T) {
+// The wire vocabulary. Every protocol the dialer walks survives String→Parse,
+// so a round-trip through a string field never retargets the dial, and a name
+// aether.Protocol does not write, the names once read as aliases included, is
+// ProtoUnknown: refused, never a silent UDP dial attempt.
+func TestProtocolVocabularyRoundTripsAndRefusesEveryOtherName(t *testing.T) {
 	for _, proto := range protocolOrder {
-		if got := ParseProtocol(proto.String()); got != proto {
-			t.Errorf("ParseProtocol(%q) = %v, want %v — this protocol's own "+
-				"String() output is not accepted by its own parser, so every "+
+		if got := aether.ParseProtocol(proto.String()); got != proto {
+			t.Errorf("aether.ParseProtocol(%q) = %v, want %v — this protocol's own "+
+				"String() output is not accepted by its parser, so every "+
 				"round-trip through a string field silently retargets the dial",
 				proto.String(), got, proto)
 		}
 	}
-
-	// Accepted aliases. These are the names other producers actually write, the
-	// same set directory.normaliseReachProto accepts — a case arm matching a
-	// string no producer emits recognises nothing.
-	for name, want := range map[string]Protocol{
-		"vl1": ProtoNoiseUDP, // VL1 listeners
-		"ws":  ProtoWebSocket,
-		"wss": ProtoWebSocket,
-	} {
-		if got := ParseProtocol(name); got != want {
-			t.Errorf("ParseProtocol(%q) = %v, want %v — a live alias is "+
-				"unrecognised and falls through to the UDP default", name, got, want)
+	for _, unknown := range []string{"", "unknown", "sctp", "WSS", "noise_udp", "vl1", "noise-udp", "websocket", "wss", "gossip-tls"} {
+		if got := aether.ParseProtocol(unknown); got != aether.ProtoUnknown {
+			t.Errorf("aether.ParseProtocol(%q) = %v, want ProtoUnknown", unknown, got)
 		}
 	}
-
-	// The documented fail-toward-UDP default, including the empty string: an
-	// unmapped zero value here yields an address with no protocol, which no
-	// dialer can act on.
-	for _, unknown := range []string{"", "unknown", "sctp", "WSS", "noise_udp"} {
-		if got := ParseProtocol(unknown); got != ProtoNoiseUDP {
-			t.Errorf("ParseProtocol(%q) = %v, want the documented ProtoNoiseUDP "+
-				"default", unknown, got)
-		}
-	}
-
-	if Protocol(99).String() != "unknown" {
+	if aether.Protocol(99).String() != "unknown" {
 		t.Errorf("an out-of-range Protocol stringified as %q, want \"unknown\"",
-			Protocol(99).String())
+			aether.Protocol(99).String())
 	}
 }

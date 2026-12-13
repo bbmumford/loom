@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/quality"
 )
 
@@ -52,37 +52,33 @@ func trackedManager() *ConnectionManager {
 // were not deterministic, a failure recorded under one key would never suppress
 // the dial that reads the other, and the whole ladder would be inert.
 func TestDialKeyIsDeterministicAndPerPeer(t *testing.T) {
-	if a, b := dialKeyFor(testNodeIDA, ProtoQUIC), dialKeyFor(testNodeIDA, ProtoQUIC); a != b {
+	if a, b := dialKeyFor(testNodeIDA, aether.ProtoQUIC), dialKeyFor(testNodeIDA, aether.ProtoQUIC); a != b {
 		t.Fatalf("same (peer, proto) produced two keys: %q vs %q — a failure "+
 			"recorded under one would never suppress a dial reading the other", a, b)
 	}
-	if a, b := dialKeyFor(testNodeIDA, ProtoQUIC), dialKeyFor(testNodeIDB, ProtoQUIC); a == b {
+	if a, b := dialKeyFor(testNodeIDA, aether.ProtoQUIC), dialKeyFor(testNodeIDB, aether.ProtoQUIC); a == b {
 		t.Fatalf("two different peers share key %q — one peer's dial failures "+
 			"would suppress dials to every other peer", a)
 	}
-	if a, b := dialKeyFor(testNodeIDA, ProtoQUIC), dialKeyFor(testNodeIDA, ProtoNoiseUDP); a == b {
+	if a, b := dialKeyFor(testNodeIDA, aether.ProtoQUIC), dialKeyFor(testNodeIDA, aether.ProtoNoise); a == b {
 		t.Fatalf("QUIC and noise-udp share key %q — per-transport back-off "+
 			"collapses into per-peer back-off, so one bad transport takes the "+
 			"peer's other transports down with it", a)
 	}
 }
 
-// 🔴 TLS AND WEBSOCKET NOW HAVE SEPARATE COOLDOWN LADDERS.
+// 🔴 TLS AND WEBSOCKET HAVE SEPARATE COOLDOWN LADDERS.
 //
-// dialKeyFor used to derive its key through mapProtocol, which selects a
-// transport ADAPTER and folds ProtoTLS onto aether.ProtoWebSocket because both
-// ride the same reliable-stream adapter. Used as an identity that fold merged
-// two dial paths: a TLS bootstrap failure put WebSocket into cooldown for the
-// same peer, and vice versa, so one broken transport suppressed dials on a
-// transport that had not failed.
-//
-// The key is the node Protocol now, which is injective. This test asserts the
+// The TLS bootstrap and the WebSocket path ride the same TCP-family adapter,
+// yet each is its own aether protocol, and dialKeyFor keys on the protocol's
+// name, which is injective, so a TLS bootstrap failure never puts WebSocket into
+// cooldown for the same peer, or the reverse. This test asserts the
 // separation in both directions — the keys differ, AND a failure recorded on
 // one does not suppress the other. The second half is the load-bearing one: the
 // keys could differ while some shared upstream still transferred suppression.
 func TestTLSAndWebSocketHaveIndependentCooldownLadders(t *testing.T) {
-	tlsKey := dialKeyFor(testNodeIDA, ProtoTLS)
-	wsKey := dialKeyFor(testNodeIDA, ProtoWebSocket)
+	tlsKey := dialKeyFor(testNodeIDA, aether.ProtoTLS)
+	wsKey := dialKeyFor(testNodeIDA, aether.ProtoWebSocket)
 
 	if tlsKey == wsKey {
 		t.Fatalf("ProtoTLS and ProtoWebSocket still share the dial key %q — a failure on "+
@@ -90,13 +86,13 @@ func TestTLSAndWebSocketHaveIndependentCooldownLadders(t *testing.T) {
 	}
 
 	m := trackedManager()
-	m.recordDialFailure(testNodeIDA, ProtoTLS)
+	m.recordDialFailure(testNodeIDA, aether.ProtoTLS)
 
-	if !m.dialIsSuppressed(testNodeIDA, ProtoTLS) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoTLS) {
 		t.Fatal("fixture wrong: the recorded TLS failure did not suppress TLS, so this " +
 			"test cannot tell an isolated ladder from an inert one")
 	}
-	if m.dialIsSuppressed(testNodeIDA, ProtoWebSocket) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoWebSocket) {
 		t.Error("a TLS dial failure suppressed WebSocket dials to the same peer — the " +
 			"ladders are still shared despite distinct keys")
 	}
@@ -115,22 +111,22 @@ func TestATrackerLessManagerNeverBlocksDialing(t *testing.T) {
 		t.Fatal("fixture wrong: this test is about the nil-tracker path")
 	}
 
-	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	if !m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("tryDial refused a dial on a manager with no quality tracker — a " +
 			"node with an unconstructed tracker cannot dial any peer on any " +
 			"transport, which is total mesh isolation caused by a nil field")
 	}
-	if m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("dialIsSuppressed reported suppression with no tracker to " +
 			"suppress anything — observability would show every peer cooled down")
 	}
 
 	// And the recorders must be no-ops rather than panics: they are called from
 	// the walker and the stall detector, neither of which checks the tracker.
-	m.recordDialFailure(testNodeIDA, ProtoNoiseUDP)
-	m.recordStallCooldown(testNodeIDA, ProtoNoiseUDP)
-	m.recordDialSuccess(testNodeIDA, ProtoNoiseUDP)
-	if !m.tryDial(testNodeIDA, ProtoNoiseUDP) {
+	m.recordDialFailure(testNodeIDA, aether.ProtoNoise)
+	m.recordStallCooldown(testNodeIDA, aether.ProtoNoise)
+	m.recordDialSuccess(testNodeIDA, aether.ProtoNoise)
+	if !m.tryDial(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("a recorder call on a tracker-less manager changed tryDial's " +
 			"answer — the nil guards are not no-ops")
 	}
@@ -143,18 +139,18 @@ func TestATrackerLessManagerNeverBlocksDialing(t *testing.T) {
 func TestADialFailureSuppressesAndASuccessClearsIt(t *testing.T) {
 	m := trackedManager()
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a fresh tracker reports a peer already suppressed")
 	}
 
-	m.recordDialFailure(testNodeIDA, ProtoQUIC)
-	if !m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	m.recordDialFailure(testNodeIDA, aether.ProtoQUIC)
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a dial failure did not suppress the pair — the back-off ladder " +
 			"never engages and a dead path is re-dialed at the full scan rate")
 	}
 
-	m.recordDialSuccess(testNodeIDA, ProtoQUIC)
-	if m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	m.recordDialSuccess(testNodeIDA, aether.ProtoQUIC)
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a successful handshake did not clear the cooldown — a peer that " +
 			"has demonstrably recovered stays suppressed for the rest of the ladder")
 	}
@@ -165,13 +161,13 @@ func TestADialFailureSuppressesAndASuccessClearsIt(t *testing.T) {
 // one broken path takes the peer's healthy paths down with it.
 func TestSuppressionIsScopedToOneTransport(t *testing.T) {
 	m := trackedManager()
-	m.recordDialFailure(testNodeIDA, ProtoQUIC)
+	m.recordDialFailure(testNodeIDA, aether.ProtoQUIC)
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("a QUIC dial failure suppressed noise-udp to the same peer — the " +
 			"peer's best transport is taken out by an unrelated path's failure")
 	}
-	if m.dialIsSuppressed(testNodeIDB, ProtoQUIC) {
+	if m.dialIsSuppressed(testNodeIDB, aether.ProtoQUIC) {
 		t.Fatal("a dial failure against one peer suppressed the same transport " +
 			"to a DIFFERENT peer — the key is not peer-scoped")
 	}
@@ -190,11 +186,11 @@ func TestSuppressionIsScopedToOneTransport(t *testing.T) {
 // first, then the two outcomes differ.
 func TestAStallCooldownDoesNotShortenAFailureCooldown(t *testing.T) {
 	m := trackedManager()
-	key := dialKeyFor(testNodeIDA, ProtoNoiseUDP)
+	key := dialKeyFor(testNodeIDA, aether.ProtoNoise)
 
 	var afterFailure time.Duration
 	for i := 0; i < 8 && afterFailure <= stallCooldown; i++ {
-		m.recordDialFailure(testNodeIDA, ProtoNoiseUDP)
+		m.recordDialFailure(testNodeIDA, aether.ProtoNoise)
 		_, afterFailure = m.qualityTracker.IsDialSuppressed(key)
 	}
 	if afterFailure <= stallCooldown {
@@ -204,7 +200,7 @@ func TestAStallCooldownDoesNotShortenAFailureCooldown(t *testing.T) {
 			afterFailure, stallCooldown)
 	}
 
-	m.recordStallCooldown(testNodeIDA, ProtoNoiseUDP)
+	m.recordStallCooldown(testNodeIDA, aether.ProtoNoise)
 	_, afterStall := m.qualityTracker.IsDialSuppressed(key)
 
 	// IsDialSuppressed returns the REMAINING cooldown, not the configured one,
@@ -240,10 +236,10 @@ func TestAStallCooldownDoesNotShortenAFailureCooldown(t *testing.T) {
 // path that recovers re-probes quickly.
 func TestAStallCooldownDoesNotEscalateTheFailureLadder(t *testing.T) {
 	m := trackedManager()
-	key := dialKeyFor(testNodeIDA, ProtoNoiseUDP)
+	key := dialKeyFor(testNodeIDA, aether.ProtoNoise)
 
 	for i := 0; i < 3; i++ {
-		m.recordStallCooldown(testNodeIDA, ProtoNoiseUDP)
+		m.recordStallCooldown(testNodeIDA, aether.ProtoNoise)
 	}
 
 	if n := m.qualityTracker.DialFailureCount(key); n != 0 {
@@ -252,7 +248,7 @@ func TestAStallCooldownDoesNotEscalateTheFailureLadder(t *testing.T) {
 			"which is exactly what stallTransientThreshold (%d) exists to gate",
 			n, stallTransientThreshold)
 	}
-	if !m.dialIsSuppressed(testNodeIDA, ProtoNoiseUDP) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoNoise) {
 		t.Fatal("a stall cooldown did not suppress at all — the stall detector " +
 			"trips and nothing backs off")
 	}
@@ -268,15 +264,15 @@ func TestAStallCooldownDoesNotEscalateTheFailureLadder(t *testing.T) {
 func TestALocalDialPreconditionNeverSuppressesThePeer(t *testing.T) {
 	m := trackedManager()
 
-	m.recordDialOutcome(testNodeIDA, ProtoQUIC,
+	m.recordDialOutcome(testNodeIDA, aether.ProtoQUIC,
 		fmt.Errorf("QUIC transport not initialized: %w", errLocalDialState))
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a local precondition failure suppressed the peer — this node's " +
 			"own missing transport is being recorded as evidence that the PEER " +
 			"is unreachable")
 	}
-	if n := m.qualityTracker.DialFailureCount(dialKeyFor(testNodeIDA, ProtoQUIC)); n != 0 {
+	if n := m.qualityTracker.DialFailureCount(dialKeyFor(testNodeIDA, aether.ProtoQUIC)); n != 0 {
 		t.Fatalf("failure counter advanced to %d on a local precondition", n)
 	}
 }
@@ -288,7 +284,7 @@ func TestDialWithProtocolWrapsItsLocalPreconditionErrors(t *testing.T) {
 	m := trackedManager()
 	peer := &peerConn{nodeID: testNodeIDA}
 
-	_, err := m.dialWithProtocol(context.Background(), peer, ProtoQUIC)
+	_, err := m.dialWithProtocol(context.Background(), peer, aether.ProtoQUIC)
 	if err == nil {
 		t.Fatal("premise wrong: a peer with no addresses dialed successfully")
 	}
@@ -306,11 +302,11 @@ func TestDialWithProtocolWrapsItsLocalPreconditionErrors(t *testing.T) {
 // and must NOT advance the exponential ladder.
 func TestASingleReachabilityErrorTakesTheFlatCooldownNotTheLadder(t *testing.T) {
 	m := trackedManager()
-	key := dialKeyFor(testNodeIDA, ProtoQUIC)
+	key := dialKeyFor(testNodeIDA, aether.ProtoQUIC)
 
-	m.recordDialOutcome(testNodeIDA, ProtoQUIC, errors.New("connection refused"))
+	m.recordDialOutcome(testNodeIDA, aether.ProtoQUIC, errors.New("connection refused"))
 
-	if !m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a reachability error produced no back-off at all — a broken " +
 			"path is re-dialed at the full scan rate")
 	}
@@ -325,10 +321,10 @@ func TestASingleReachabilityErrorTakesTheFlatCooldownNotTheLadder(t *testing.T) 
 // ladder never engages and a permanently broken path retries every 60s forever.
 func TestRepeatedReachabilityErrorsEscalateToTheLadder(t *testing.T) {
 	m := trackedManager()
-	key := dialKeyFor(testNodeIDA, ProtoQUIC)
+	key := dialKeyFor(testNodeIDA, aether.ProtoQUIC)
 
 	for i := 0; i < stallTransientThreshold; i++ {
-		m.recordDialOutcome(testNodeIDA, ProtoQUIC, errors.New("connection refused"))
+		m.recordDialOutcome(testNodeIDA, aether.ProtoQUIC, errors.New("connection refused"))
 	}
 
 	if n := m.qualityTracker.DialFailureCount(key); n == 0 {
@@ -344,15 +340,15 @@ func TestRepeatedReachabilityErrorsEscalateToTheLadder(t *testing.T) {
 // lifetime would send every later single error straight to the ladder.
 func TestASuccessfulDialResetsTheEscalationGate(t *testing.T) {
 	m := trackedManager()
-	key := dialKeyFor(testNodeIDA, ProtoQUIC)
+	key := dialKeyFor(testNodeIDA, aether.ProtoQUIC)
 
 	for i := 0; i < stallTransientThreshold; i++ {
-		m.recordDialOutcome(testNodeIDA, ProtoQUIC, errors.New("connection refused"))
+		m.recordDialOutcome(testNodeIDA, aether.ProtoQUIC, errors.New("connection refused"))
 	}
-	m.recordDialSuccess(testNodeIDA, ProtoQUIC)
+	m.recordDialSuccess(testNodeIDA, aether.ProtoQUIC)
 
 	// A single error after the success must be back to the flat cooldown.
-	m.recordDialOutcome(testNodeIDA, ProtoQUIC, errors.New("connection refused"))
+	m.recordDialOutcome(testNodeIDA, aether.ProtoQUIC, errors.New("connection refused"))
 	if n := m.qualityTracker.DialFailureCount(key); n != 0 {
 		t.Fatalf("after a successful dial, one further error escalated straight "+
 			"to the ladder (counter=%d) — the consecutive-failure gate was not "+
@@ -368,13 +364,13 @@ func TestASuccessfulDialResetsTheEscalationGate(t *testing.T) {
 // would spend the probe slots that real dials need.
 func TestObservingSuppressionDoesNotConsumeAProbeSlot(t *testing.T) {
 	m := trackedManager()
-	m.recordDialFailure(testNodeIDA, ProtoQUIC)
+	m.recordDialFailure(testNodeIDA, aether.ProtoQUIC)
 
-	before := m.tryDial(testNodeIDA, ProtoQUIC)
+	before := m.tryDial(testNodeIDA, aether.ProtoQUIC)
 	for i := 0; i < 50; i++ {
-		m.dialIsSuppressed(testNodeIDA, ProtoQUIC)
+		m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC)
 	}
-	after := m.tryDial(testNodeIDA, ProtoQUIC)
+	after := m.tryDial(testNodeIDA, aether.ProtoQUIC)
 
 	if before != after {
 		t.Fatalf("50 pure-predicate reads changed tryDial from %v to %v — "+
@@ -397,11 +393,11 @@ func TestObservingSuppressionDoesNotConsumeAProbeSlot(t *testing.T) {
 func TestDialIsSuppressedIsCallableAndAnswersCorrectly(t *testing.T) {
 	m := trackedManager()
 
-	if m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	if m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("reported suppressed before anything was recorded")
 	}
-	m.qualityTracker.RecordCooldown(dialKeyFor(testNodeIDA, ProtoQUIC), time.Hour)
-	if !m.dialIsSuppressed(testNodeIDA, ProtoQUIC) {
+	m.qualityTracker.RecordCooldown(dialKeyFor(testNodeIDA, aether.ProtoQUIC), time.Hour)
+	if !m.dialIsSuppressed(testNodeIDA, aether.ProtoQUIC) {
 		t.Fatal("a one-hour cooldown was recorded and the pure predicate still " +
 			"reports the pair dialable — the observability answer is wrong, which " +
 			"is worse than having no observability at all")

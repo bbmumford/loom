@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // A join through the seed under the network key both nodes hold for the
@@ -35,7 +37,7 @@ func TestAJoinUnderTheMeshKeyBindsTheSessionOnBothEndsToThePartition(t *testing.
 	if got := transportPartitionOf(j.Conn); got != "orbtr" {
 		t.Fatalf("the joined stream is bound to %q, want %q", got, "orbtr")
 	}
-	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
+	go joiner.DialAndAcceptMesh(context.Background(), j.Conn, j.NodeID, "", aether.ProtoTLS, host, j.ServiceName, "", dialBorrowsConnectingState)
 
 	deadline := time.Now().Add(20 * time.Second)
 	for {

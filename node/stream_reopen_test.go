@@ -548,7 +548,7 @@ func TestBidiOnANoiseSessionReopensAsOpener(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := newTestReopener(sa, true, rpcStreamConfig())
-	b := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
+	b := newReopeningBidiRPC(st, "vl1_bbb", NewRPCServer(nil), "noise", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
 	if err := peer.Reset(aether.ResetFlowCtrl); err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +569,7 @@ func TestBidiOnANoiseSessionReopensAsClaimer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	r := newTestReopener(sb, false, rpcStreamConfig())
-	b := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "noise-udp", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
+	b := newReopeningBidiRPC(peer, "vl1_aaa", NewRPCServer(nil), "noise", "s", "", func() (aether.Stream, error) { return r.Reopen(ctx) })
 	if err := st.Reset(aether.ResetFlowCtrl); err != nil {
 		t.Fatal(err)
 	}

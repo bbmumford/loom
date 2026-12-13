@@ -923,7 +923,7 @@ func Initialize(cfg Config) (*Runtime, error) {
 				rt.listenPartitionIDs = append(rt.listenPartitionIDs, "")
 
 				// Register with global transport registry for selector fallback
-				aether.RegisterTransport(aether.ProtocolVL1, tr)
+				aether.RegisterTransport(aether.ProtoNoise, tr)
 				log.Printf("[NODE] VL1 Noise transport initialized (unpartitioned, STUN: %v, Relay: %v)",
 					singleCfg.STUNConfig.Enabled, singleCfg.RelayConfig.Enabled)
 			} else {
@@ -996,7 +996,7 @@ func Initialize(cfg Config) (*Runtime, error) {
 
 				// Register first available transport with global registry for selector fallback.
 				if len(rt.listenTransports) > 0 {
-					aether.RegisterTransport(aether.ProtocolVL1, rt.listenTransports[0])
+					aether.RegisterTransport(aether.ProtoNoise, rt.listenTransports[0])
 				}
 				log.Printf("[NODE] VL1 partitioned mode initialized (%d partitions, %d transports)",
 					len(cfg.Partitions), len(rt.listenTransports))
@@ -2963,8 +2963,9 @@ func (rt *Runtime) startVL1Listener(ctx context.Context) error {
 
 		// Accept incoming sessions via Aether negotiation.
 		// All sessions go through AcceptIncomingMeshSession for full Aether lifecycle.
-		// Derive transport type from the listener for latency records
-		transportType := "vl1" // default for VL1 listeners (typically noise-udp)
+		// The listener's transport names its sessions' protocol and latency
+		// records: a VL1 listener carries Noise over UDP.
+		transportType := aether.ProtoNoise.String()
 		l, partition, tt := listener, fallbackPartition, transportType
 		rt.Go("vl1.accept_loop", func() {
 			rt.acceptIncomingSessions(ctx, l, partition, tt)
@@ -3039,7 +3040,7 @@ func (rt *Runtime) acceptIncomingSessions(ctx context.Context, listener aether.L
 				// frame, so the peer's Member record propagates via gossip.
 				if rt.connMgr != nil {
 					log.Printf("[AETHER] incoming connection from %s (proto=%s)", truncID(nodeID), transportType)
-					rt.AcceptIncomingMeshSession(sCtx, netConn, nodeID, ParseProtocol(transportType), "", "", "", "")
+					rt.AcceptIncomingMeshSession(sCtx, netConn, nodeID, aether.ParseProtocol(transportType), "", "", "", "")
 				} else {
 					// No ConnectionManager — serve as raw RPC (early boot)
 					if err := rt.rpcServer.ServeSession(sCtx, conn); err != nil && err != context.Canceled && err != io.EOF {
@@ -3527,19 +3528,18 @@ func (rt *Runtime) WebSocketHandler() http.HandlerFunc {
 		}
 
 		// WebSocket connections carry bidirectional gossip (LAD sync).
-		// The initiating side (ConnectionManager) publishes latency as "websocket".
-		// The receiving side (this handler) runs gossip and publishes as "websocket" too.
+		// Both sides name the transport "ws" (aether.ProtoWebSocket) in their
+		// latency records, and it grades C.
 		// RPC is dispatched via existing TLS bootstrap sessions or direct UDP sessions.
-		// All WebSocket connections are "websocket" (Grade B).
 		// Every dial is verified above, so there is no unsigned or
 		// gossip-only class here; gossip flows on all (verified) WebSocket conns.
-		transportLabel := "websocket"
+		transportLabel := aether.ProtoWebSocket.String()
 		log.Printf("[WS] Accepted %s connection from %s (%s)", transportLabel, key, r.RemoteAddr)
 
 		// Aether — all WS connections use Aether wire protocol
 		if rt.connMgr != nil && rt.cache != nil {
 			log.Printf("[AETHER] WS connection from %s", truncID(remoteNodeID))
-			rt.AcceptIncomingMeshSession(rt.ctx, conn, remoteNodeID, ProtoWebSocket, "", remoteServiceName, remoteRegion, remoteRoles)
+			rt.AcceptIncomingMeshSession(rt.ctx, conn, remoteNodeID, aether.ProtoWebSocket, "", remoteServiceName, remoteRegion, remoteRoles)
 		}
 
 		// Cleanup
@@ -3612,7 +3612,7 @@ func (rt *Runtime) handleHijackSession(hs wstransport.HijackSession) {
 	// propagates the peer's Member record shortly after.
 	if rt.connMgr != nil && rt.cache != nil {
 		log.Printf("[AETHER] hijack connection from %s", truncID(remoteNodeID))
-		rt.AcceptIncomingMeshSession(rt.ctx, hs.Conn, remoteNodeID, ProtoTLS, "", "", "", "")
+		rt.AcceptIncomingMeshSession(rt.ctx, hs.Conn, remoteNodeID, aether.ProtoTLS, "", "", "", "")
 	}
 }
 
@@ -3663,7 +3663,7 @@ func (rt *Runtime) startGRPCAcceptLoop(ctx context.Context) {
 					// gRPC handshake carries no service-name metadata in
 					// the current wire format; gossip propagates the peer's
 					// Member record.
-					rt.AcceptIncomingMeshSession(ctx, conn, nodeID, ProtoGRPC, "", "", "", "")
+					rt.AcceptIncomingMeshSession(ctx, conn, nodeID, aether.ProtoGRPC, "", "", "", "")
 				})
 			}
 		}
@@ -3739,23 +3739,26 @@ func (rt *Runtime) ConnectivityTestHandler() http.HandlerFunc {
 		}
 
 		// Report all known protocol types with their status.
+		// Each protocol is reported under its aether name with the grade
+		// GradeForProtocol gives its sessions, so the report and the dialer's
+		// ranking cannot disagree.
 		type protoEntry struct {
-			name  string
-			grade string
+			proto aether.Protocol
 			has   bool // whether the transport is available
 		}
 		entries := []protoEntry{
-			{"noise-udp", "A", len(rt.listenTransports) > 0},
-			{"quic", "A", rt.connMgr != nil && rt.connMgr.quicTr != nil},
-			{"websocket", "B", rt.connMgr != nil && rt.connMgr.wsTr != nil},
-			{"grpc", "C", rt.connMgr != nil && rt.connMgr.grpcTr != nil},
-			{"tls", "B", true}, // TLS bootstrap is always conceptually available
+			{aether.ProtoNoise, len(rt.listenTransports) > 0},
+			{aether.ProtoQUIC, rt.connMgr != nil && rt.connMgr.quicTr != nil},
+			{aether.ProtoWebSocket, rt.connMgr != nil && rt.connMgr.wsTr != nil},
+			{aether.ProtoGRPC, rt.connMgr != nil && rt.connMgr.grpcTr != nil},
+			{aether.ProtoTLS, true}, // TLS bootstrap is always conceptually available
 		}
 		for _, e := range entries {
-			result.Protocols[e.name] = ProtocolStatus{
+			name := e.proto.String()
+			result.Protocols[name] = ProtocolStatus{
 				Available:   e.has,
-				ActivePeers: peersByProto[e.name],
-				Grade:       e.grade,
+				ActivePeers: peersByProto[name],
+				Grade:       GradeForProtocol(e.proto).String(),
 			}
 		}
 
@@ -3843,13 +3846,13 @@ func (rt *Runtime) ConnectivityTestHandler() http.HandlerFunc {
 
 		// QUIC listener (shares port with Noise via demux)
 		if rt.connMgr != nil && rt.connMgr.quicTr != nil {
-			result.Listeners["quic"] = ListenerStatus{Listening: true, Address: fmt.Sprintf("shared:%d", rt.VL1UDPPort())}
+			result.Listeners[aether.ProtoQUIC.String()] = ListenerStatus{Listening: true, Address: fmt.Sprintf("shared:%d", rt.VL1UDPPort())}
 		} else {
-			result.Listeners["quic"] = ListenerStatus{Listening: false}
+			result.Listeners[aether.ProtoQUIC.String()] = ListenerStatus{Listening: false}
 		}
 
 		// WebSocket listener (accepts via HTTP upgrade, not a standalone listener)
-		result.Listeners["websocket"] = ListenerStatus{
+		result.Listeners[aether.ProtoWebSocket.String()] = ListenerStatus{
 			Listening: true,
 			Address:   "via-http-upgrade",
 		}
@@ -4114,7 +4117,7 @@ func (rt *Runtime) handleVL1Upgrade(w http.ResponseWriter, r *http.Request) {
 		// publish a Member record immediately AND seed peer.peerRegion
 		// at accept-time for the role-affinity sameRegion bonus.
 		log.Printf("[AETHER] bootstrap server connection from %s", truncID(peerNodeID))
-		rt.AcceptIncomingMeshSession(rt.ctx, c, peerNodeID, ProtoTLS, "", svcName, region, roles)
+		rt.AcceptIncomingMeshSession(rt.ctx, c, peerNodeID, aether.ProtoTLS, "", svcName, region, roles)
 	}(key, conn, clientNodeID, clientServiceName, clientRegion, clientRoles)
 }
 
@@ -4632,7 +4635,7 @@ func (rt *Runtime) publishPeerLatencies(ctx context.Context) {
 	entries := make(map[string]peerLatencyEntry, 16)
 	// Primary source: noise-UDP transport — sub-ms accurate RTTs.
 	for peerID, rtt := range rt.GetPeerLatencies() {
-		entries[peerID] = peerLatencyEntry{rtt: rtt, transport: "noise-udp"}
+		entries[peerID] = peerLatencyEntry{rtt: rtt, transport: aether.ProtoNoise.String()}
 	}
 	// Secondary source: ConnectionReporter — covers every other transport
 	// (websocket, QUIC, TCP). Noise-UDP entries are NOT overwritten.
@@ -4691,33 +4694,34 @@ func (rt *Runtime) publishPeerLatencies(ctx context.Context) {
 // Protocol-agnostic direct dial
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-// DialByProtocol dials a target using the transport matching the reach address protocol.
+// DialByProtocol dials a target using the transport a reach address's protocol
+// names (aether.Protocol's name); any other name is refused.
 func (rt *Runtime) DialByProtocol(ctx context.Context, proto string, nodeID string, address string) (aether.Connection, error) {
 	target := aether.Target{
 		NodeID:   aether.NodeID(nodeID),
-		Protocol: aether.ProtocolVL1,
+		Protocol: aether.ProtoNoise,
 	}
 
-	switch proto {
-	case "udp":
+	switch aether.ParseProtocol(proto) {
+	case aether.ProtoNoise:
 		target.Address = address
 		return rt.dialNoiseUDP(ctx, target)
 
-	case "quic":
+	case aether.ProtoQUIC:
 		if rt.connMgr != nil && rt.connMgr.quicTr != nil {
 			target.Address = address
 			return rt.connMgr.quicTr.Dial(ctx, target)
 		}
 		return nil, fmt.Errorf("QUIC transport not available")
 
-	case "wss":
+	case aether.ProtoWebSocket:
 		if rt.connMgr != nil && rt.connMgr.wsTr != nil {
 			target.Address = address // e.g., "wss://node.example.com/mesh/ws"
 			return rt.connMgr.wsTr.Dial(ctx, target)
 		}
 		return nil, fmt.Errorf("WebSocket transport not available (peerMgr initializing)")
 
-	case "tls":
+	case aether.ProtoTLS:
 		// Extract hostname from address (may be "hostname:443" or just "hostname")
 		host := address
 		if h, _, err := net.SplitHostPort(address); err == nil {
@@ -4874,7 +4878,7 @@ func (rt *Runtime) publishGossipLatencyWithTransport(peerNodeID string, rtt time
 		return
 	}
 	if transportName == "" {
-		transportName = "tls"
+		transportName = aether.ProtoTLS.String()
 	}
 	selfID := string(rt.identity.NodeID)
 	rttMs := rtt.Milliseconds()

@@ -10,7 +10,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 )
 
 // upgradeWalkInterval is how often the proactive transport-grade upgrade
@@ -83,7 +83,7 @@ type upgradeCandidate struct {
 	peerNodeID    string
 	peerRegion    string
 	bootstrapHost string
-	target        Protocol
+	target        aether.Protocol
 }
 
 // tryProactiveUpgrades walks every connected peer once per tick. For
@@ -220,26 +220,26 @@ func (m *ConnectionManager) snapshotUpgradeCandidates(now time.Time) []upgradeCa
 
 	out := make([]upgradeCandidate, 0)
 	for _, s := range snapshots {
-		var active map[Protocol]struct{}
+		var active map[aether.Protocol]struct{}
 		if s.multipathMgr != nil {
-			active = make(map[Protocol]struct{})
+			active = make(map[aether.Protocol]struct{})
 			for _, proto := range s.multipathMgr.AllProtocolsRepresented() {
-				active[unmapProtocol(proto)] = struct{}{}
+				active[proto] = struct{}{}
 			}
 		} else {
 			// No multipath manager — fall back to a single-protocol active set
 			// derived from the peer's recorded protocol. Without the multipath
 			// manager the peer's K-floor isn't being enforced anyway; the
 			// walker still spawns probes so a missing-manager state self-heals.
-			active = map[Protocol]struct{}{}
+			active = map[aether.Protocol]struct{}{}
 		}
 		// Need peer-conn fields again to compute the per-protocol gates;
 		// pull a fresh read under m.mu. Cheap (one map lookup per peer).
 		m.mu.Lock()
 		peer, present := m.peers[s.nodeID]
-		var live []Protocol
+		var live []aether.Protocol
 		if present && peer != nil {
-			live = make([]Protocol, 0, len(peer.transports))
+			live = make([]aether.Protocol, 0, len(peer.transports))
 			for proto := range peer.transports {
 				live = append(live, proto)
 			}
@@ -249,14 +249,10 @@ func (m *ConnectionManager) snapshotUpgradeCandidates(now time.Time) []upgradeCa
 			continue
 		}
 
-		// peer.transports is keyed by NODE protocol and is the authoritative
-		// record of what this peer currently has. The set above was derived by
-		// round-tripping aether protocols through unmapProtocol, which cannot
-		// return ProtoTLS: mapProtocol folds ProtoTLS onto aether.ProtoWebSocket
-		// when the path is registered, and unmapProtocol only produces ProtoTLS
-		// from aether.ProtoTCP, which mapProtocol never emits. A peer with a
-		// live TLS path therefore never had ProtoTLS in the active set, so the
-		// walker re-probed a protocol it was already carrying on every pass.
+		// peer.transports is the authoritative record of what this peer
+		// currently has, and holds a transport (a gossip connection) that the
+		// multipath manager may not yet carry as a path, so the walker never
+		// re-probes a protocol the peer is already carrying.
 		for _, proto := range live {
 			active[proto] = struct{}{}
 		}
@@ -559,14 +555,14 @@ func (m *ConnectionManager) drainStaleWalkerPendingSessions() {
 // healthy probe on peer B.
 type walkerStallKey struct {
 	peerID string
-	proto  Protocol
+	proto  aether.Protocol
 }
 
 // bumpConsecutiveStalls increments the walker's consecutive-stall
 // counter for (peer, proto) and returns the post-increment value. Used
 // by probeUpgrade to decide whether to keep stall-cooling (short retry)
 // or escalate to the long quality cooldown.
-func (m *ConnectionManager) bumpConsecutiveStalls(peerID string, proto Protocol) int {
+func (m *ConnectionManager) bumpConsecutiveStalls(peerID string, proto aether.Protocol) int {
 	m.walkerStallMu.Lock()
 	defer m.walkerStallMu.Unlock()
 	if m.walkerStalls == nil {
@@ -581,7 +577,7 @@ func (m *ConnectionManager) bumpConsecutiveStalls(peerID string, proto Protocol)
 // (peer, proto). Called on a successful probe so a transport that
 // briefly degrades and recovers gets the full upgradeStallEscalationThreshold
 // budget again before being demoted to the long cooldown.
-func (m *ConnectionManager) clearConsecutiveStalls(peerID string, proto Protocol) {
+func (m *ConnectionManager) clearConsecutiveStalls(peerID string, proto aether.Protocol) {
 	m.walkerStallMu.Lock()
 	defer m.walkerStallMu.Unlock()
 	if m.walkerStalls == nil {
@@ -652,7 +648,7 @@ func (m *ConnectionManager) WalkerWakeStats() (delivered, coalesced uint64) {
 // the burst.
 //
 // The expected call site is AddressTable.onRecord when a fresh
-// PeerRecord adds a Tier-0 (Scope="private" + Transport=NOISE_UDP, i.e.
+// PeerRecord adds a Tier-0 (Scope="private" + Transport=NOISE, i.e.
 // Fly 6PN ULA) address for a peer the local node may already hold a
 // lower-grade session for. Without this signal the walker waits up to
 // upgradeWalkInterval (30s) to discover the new address; with it the

@@ -22,10 +22,10 @@ import (
 // failure mode is silent: if the filter selects nothing, direct dialling stops
 // and every peer falls back to relay with no error logged anywhere.
 //
-// It now reads through the LiveDirectory seam, which makes the filter's
-// operand load-bearing: the port NORMALISES the reach layer's "udp" to
-// "noise-udp", so the comparison must be against RawProtocol. Matching
-// Protocol would compile, pass vet, and disable direct dialling fleet-wide.
+// It reads through the LiveDirectory seam, which carries the reach layer's
+// transport name unchanged, so the filter's "noise" operand matches the name
+// the producer wrote; a mismatch would compile, pass vet, and disable direct
+// dialling fleet-wide.
 func newForwarderRuntime(t *testing.T) (*Runtime, *ladcache.DirectoryCache) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -64,10 +64,10 @@ func publishReach(t *testing.T, c *ladcache.DirectoryCache, nodeID string, addrs
 
 func TestForwarderLookupSelectsFly6PNThroughThePort(t *testing.T) {
 	rt, c := newForwarderRuntime(t)
-	// A Fly 6PN ULA published the way the reach layer publishes it: the
-	// producer's protocol name is "udp", NOT the address table's "noise-udp".
+	// A Fly 6PN ULA published the way the reach layer publishes it, named
+	// by its aether protocol, "noise".
 	publishReach(t, c, "target-node", []lad.ReachAddress{
-		{Host: "fdaa:0:1::7", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:1::7", Port: 41641, Proto: "noise", Scope: "private"},
 	})
 
 	udp, ok := rt.forwarderLookup()(aether.NodeID("target-node"))
@@ -87,10 +87,10 @@ func TestForwarderLookupRejectsNon6PNAndNonUDP(t *testing.T) {
 		name string
 		addr lad.ReachAddress
 	}{
-		{"tailscale ULA is not Fly 6PN", lad.ReachAddress{Host: "fd7a::1", Port: 41641, Proto: "udp", Scope: "private"}},
-		{"public scope is not a hairpin target", lad.ReachAddress{Host: "fdaa:0:1::7", Port: 41641, Proto: "udp", Scope: "public"}},
+		{"tailscale ULA is not Fly 6PN", lad.ReachAddress{Host: "fd7a::1", Port: 41641, Proto: "noise", Scope: "private"}},
+		{"public scope is not a hairpin target", lad.ReachAddress{Host: "fdaa:0:1::7", Port: 41641, Proto: "noise", Scope: "public"}},
 		{"non-udp transport", lad.ReachAddress{Host: "fdaa:0:1::7", Port: 443, Proto: "ws", Scope: "private"}},
-		{"ipv4 private", lad.ReachAddress{Host: "10.0.0.5", Port: 41641, Proto: "udp", Scope: "private"}},
+		{"ipv4 private", lad.ReachAddress{Host: "10.0.0.5", Port: 41641, Proto: "noise", Scope: "private"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

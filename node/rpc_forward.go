@@ -202,8 +202,7 @@ func (f *runtimeForwarder) Forward(ctx context.Context, req *pb.RPCRequest) (*pb
 			// protocol so the failure is recorded on the right
 			// transport key in the quality.Tracker.
 			if f.rt.connMgr != nil {
-				proto := unmapProtocol(session.Protocol())
-				f.rt.connMgr.recordDialFailure(nextHop, proto)
+				f.rt.connMgr.recordDialFailure(nextHop, session.Protocol())
 			}
 			// The intended hop took the request and gave no answer, so its
 			// target may have run it: only a Repeatable handler, or a request
@@ -611,7 +610,7 @@ type nextHopCandidate struct {
 	// It is a separate field because it is a separate question. Carrying it by
 	// setting transport to the literal "route" feeds "route" to
 	// remoteTransportGradeForRanking — and "route" is not a transport name, so
-	// ParseProtocolStrict rejects it and the candidate scores GradeF. The origin
+	// aether.ParseProtocol rejects it and the candidate scores GradeF. The origin
 	// that findNextHops documents as authoritative then ranks below every
 	// candidate whose transport string happens to
 	// parse. A provenance flag and a transport name do not belong in one value
@@ -677,21 +676,15 @@ func (f *runtimeForwarder) findNextHops(targetNodeID, selfID string) []nextHopCa
 
 	// Sort by composite end-to-end grade, then freshness, then RTT.
 	//
-	// 🔴 RANKING-LOCAL FAIL-CLOSED. The transport label comes
-	// straight off a gossip-published LAD record, so it is PEER-SUPPLIED. Grading
-	// an unparseable or absent label through ParseProtocol's lossy default gave
-	// it ProtoNoiseUDP — the zero value, and GradeA, the BEST grade — so a peer
-	// that published nothing outranked a peer that published honestly. That is an
-	// incentive inversion on hostile input: omitting a field was rewarded with
-	// best-hop selection, and `Transport` is `omitempty`, so absent is the
-	// ORDINARY wire case.
+	// 🔴 RANKING FAILS CLOSED. The transport label comes straight off a
+	// gossip-published LAD record, so it is PEER-SUPPLIED, and `Transport` is
+	// `omitempty`, so absent is the ORDINARY wire case. An unparseable or absent
+	// label grades F (remoteTransportGradeForRanking), so a peer that published
+	// nothing never outranks a peer that published honestly.
 	//
 	// Ranking-last is safe where a GATE would not be: if every candidate lacks a
 	// transport they all tie at worst and the ranker still returns them all. A
 	// ranker has no outage mode.
-	//
-	// Deliberately scoped to this call site — ParseProtocol's default is
-	// unchanged because five other callers depend on it.
 	sort.Slice(candidates, func(i, j int) bool {
 		return f.nextHopLess(candidates[i], candidates[j])
 	})
@@ -746,22 +739,12 @@ func (f *runtimeForwarder) nextHopLess(a, b nextHopCandidate) bool {
 }
 
 // remoteTransportGradeForRanking grades a candidate's LAD-reported transport
-// for RANKING ONLY, failing closed on anything it cannot recognise.
-//
-// The distinction ParseProtocol cannot express is "this really is
-// noise-udp" versus "I could not parse this at all" — both return
-// ProtoNoiseUDP, which grades A. ParseProtocolStrict reports which one it was,
-// and here an unrecognised or empty label is ranked WORST rather than best.
-//
-// GradeForProtocol's `default: GradeF` arm is unreachable through ParseProtocol
-// (it only ever returns one of the five named constants, each with an explicit
-// case), so GradeF is named directly. The defensive arm stays where it is.
+// for RANKING ONLY, failing closed on anything it cannot recognise:
+// aether.ParseProtocol reads only the names aether.Protocol writes, and an
+// unrecognised or empty label is ProtoUnknown, which GradeForProtocol grades F,
+// so it ranks WORST rather than best.
 func remoteTransportGradeForRanking(transport string) Grade {
-	proto, known := ParseProtocolStrict(transport)
-	if !known {
-		return GradeF
-	}
-	return GradeForProtocol(proto)
+	return GradeForProtocol(aether.ParseProtocol(transport))
 }
 
 // Compile-time interface check.

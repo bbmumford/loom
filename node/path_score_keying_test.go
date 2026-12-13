@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/ORBTR/aether/quality"
 )
 
@@ -24,11 +24,10 @@ import (
 // a healthy path taken out of rotation.
 //
 // 🔑 THE PROPERTY WORTH TESTING IS THE KEY, NOT THE COUNT. Both functions key
-// by node-layer proto.String(). Their doc comments say aether-layer keying
-// "would silently merge unrelated paths' success/RTT histories" — and that
-// collision is real, not hypothetical: ProtoTLS is the VL1-hijacked-HTTPS
-// bootstrap and rides aether.ProtoWebSocket, so at the aether layer "tls" and
-// "websocket" are one bucket. At the node layer they are "tls" and "websocket".
+// by the dialled protocol's aether name. The TLS bootstrap (the hijacked-HTTPS
+// path) rides the same TCP-family adapter as WebSocket, so a key derived from
+// the adapter would merge the two paths' success/RTT histories; keyed by
+// protocol they are "tls" and "ws".
 //
 // The fixtures below are anti-correlated on purpose: the two protocols must
 // DISAGREE about liveness, or the assertion cannot tell a shared bucket from a
@@ -53,13 +52,13 @@ func TestADeadTLSPathLeavesTheWebSocketPathToTheSameAddressAlive(t *testing.T) {
 	const peer, addr = "peer-a", "203.0.113.7:443"
 
 	for i := 0; i < quality.AddressFailuresBeforeDead; i++ {
-		m.RecordPathFailure(peer, ProtoTLS, addr)
+		m.RecordPathFailure(peer, aether.ProtoTLS, addr)
 	}
 
-	tls, ok := m.addressTracker.Score(peer, ProtoTLS.String(), addr)
+	tls, ok := m.addressTracker.Score(peer, aether.ProtoTLS.String(), addr)
 	if !ok {
 		t.Fatalf("fixture wrong: no score recorded for %s after %d failures — the debit "+
-			"never reached the tracker", ProtoTLS, quality.AddressFailuresBeforeDead)
+			"never reached the tracker", aether.ProtoTLS, quality.AddressFailuresBeforeDead)
 	}
 	if !tls.IsDead() {
 		t.Fatalf("fixture wrong: %d failures did not kill the tls path, so this test "+
@@ -69,7 +68,7 @@ func TestADeadTLSPathLeavesTheWebSocketPathToTheSameAddressAlive(t *testing.T) {
 
 	// The discriminating assertion: same peer, same address, different node
 	// protocol — and the two share an aether protocol.
-	if ws, ok := m.addressTracker.Score(peer, ProtoWebSocket.String(), addr); ok && ws.IsDead() {
+	if ws, ok := m.addressTracker.Score(peer, aether.ProtoWebSocket.String(), addr); ok && ws.IsDead() {
 		t.Error("killing the tls path also killed websocket at the same address — the " +
 			"histories are keyed at the aether layer, where tls bootstrap rides " +
 			"ProtoWebSocket, so one broken bootstrap makes the peer undialable over a " +
@@ -84,13 +83,13 @@ func TestASuccessOnOneProtocolDoesNotCreditAnother(t *testing.T) {
 	m := pathFixture()
 	const peer, addr = "peer-a", "203.0.113.7:443"
 
-	m.RecordPathSuccess(peer, ProtoQUIC, addr, sessionWithSamples(t, 40*time.Millisecond, 4))
+	m.RecordPathSuccess(peer, aether.ProtoQUIC, addr, sessionWithSamples(t, 40*time.Millisecond, 4))
 
-	if _, ok := m.addressTracker.Score(peer, ProtoQUIC.String(), addr); !ok {
+	if _, ok := m.addressTracker.Score(peer, aether.ProtoQUIC.String(), addr); !ok {
 		t.Fatal("no score recorded for quic after a success — the credit never reached " +
 			"the tracker")
 	}
-	if _, ok := m.addressTracker.Score(peer, ProtoWebSocket.String(), addr); ok {
+	if _, ok := m.addressTracker.Score(peer, aether.ProtoWebSocket.String(), addr); ok {
 		t.Error("a quic success created a websocket score at the same address — the " +
 			"credit is landing in a shared bucket, so an RTT measured on one transport " +
 			"is attributed to another")
@@ -104,9 +103,9 @@ func TestTheRecordedRTTIsTheSessionsOwnMeasurement(t *testing.T) {
 	m := pathFixture()
 	const peer, addr = "peer-a", "203.0.113.7:443"
 
-	m.RecordPathSuccess(peer, ProtoQUIC, addr, sessionWithSamples(t, 40*time.Millisecond, 4))
+	m.RecordPathSuccess(peer, aether.ProtoQUIC, addr, sessionWithSamples(t, 40*time.Millisecond, 4))
 
-	score, ok := m.addressTracker.Score(peer, ProtoQUIC.String(), addr)
+	score, ok := m.addressTracker.Score(peer, aether.ProtoQUIC.String(), addr)
 	if !ok {
 		t.Fatal("no score recorded")
 	}
@@ -131,8 +130,8 @@ func TestPathScoringToleratesAnAbsentTracker(t *testing.T) {
 		}
 	}()
 
-	m.RecordPathFailure("peer-a", ProtoQUIC, "203.0.113.7:443")
-	m.RecordPathSuccess("peer-a", ProtoQUIC, "203.0.113.7:443", sessionWithSamples(t, time.Millisecond, 1))
+	m.RecordPathFailure("peer-a", aether.ProtoQUIC, "203.0.113.7:443")
+	m.RecordPathSuccess("peer-a", aether.ProtoQUIC, "203.0.113.7:443", sessionWithSamples(t, time.Millisecond, 1))
 }
 
 // 🔬 MEASURING A SUSPECTED HAZARD RATHER THAN ASSERTING IT.
@@ -167,9 +166,9 @@ func TestRecordPathSuccessSurvivesASessionWithNoHealthMonitor(t *testing.T) {
 
 			// Kill the path first, so the credit has something observable to undo.
 			for i := 0; i < quality.AddressFailuresBeforeDead; i++ {
-				m.RecordPathFailure(peer, ProtoQUIC, addr)
+				m.RecordPathFailure(peer, aether.ProtoQUIC, addr)
 			}
-			if s, _ := m.addressTracker.Score(peer, ProtoQUIC.String(), addr); !s.IsDead() {
+			if s, _ := m.addressTracker.Score(peer, aether.ProtoQUIC.String(), addr); !s.IsDead() {
 				t.Fatal("fixture wrong: the path is not dead, so a lost credit would be invisible")
 			}
 
@@ -181,10 +180,10 @@ func TestRecordPathSuccessSurvivesASessionWithNoHealthMonitor(t *testing.T) {
 							"nil-checks that same field, so the window is real", tc.name, r)
 					}
 				}()
-				m.RecordPathSuccess(peer, ProtoQUIC, addr, tc.session)
+				m.RecordPathSuccess(peer, aether.ProtoQUIC, addr, tc.session)
 			}()
 
-			score, ok := m.addressTracker.Score(peer, ProtoQUIC.String(), addr)
+			score, ok := m.addressTracker.Score(peer, aether.ProtoQUIC.String(), addr)
 			if !ok {
 				t.Fatal("no score at all after a success")
 			}

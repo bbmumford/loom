@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ORBTR/aether"
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/swarm"
 )
 
@@ -261,7 +261,7 @@ func TestZombieSweepCompletesCleanupBeforeFreshAdmission(t *testing.T) {
 			admitted <- false
 			return
 		}
-		m.addMultipathSession(nodeID, live, ProtoNoiseUDP)
+		m.addMultipathSession(nodeID, live, aether.ProtoNoise)
 		m.gossipMu.Lock()
 		m.gossipActive[nodeID] = nil
 		m.gossipMu.Unlock()

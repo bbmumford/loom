@@ -6,6 +6,8 @@ package node
 
 import (
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // ConnectionPurpose describes the capability of a connection.
@@ -20,7 +22,7 @@ const (
 type ConnectionInfo struct {
 	PeerNodeID  string             // full node ID of the remote peer
 	Grade       Grade              // current connection quality grade (A-F)
-	Transport   string             // transport protocol label ("noise-udp", "websocket", etc.)
+	Transport   string             // transport protocol's aether name ("noise", "ws", "tls", etc.)
 	RTT         time.Duration      // most recent network RTT measurement
 	Region      string             // peer's region (from LAD reach record)
 	CrossRegion bool               // true if peer is in a different region than self
@@ -71,7 +73,7 @@ func NewConnectionReporter(mgr *ConnectionManager) ConnectionReporter {
 // not the most recent install. Populated under dispatchMu and consumed
 // under m.mu; snapshotting first avoids holding both locks at once.
 type liveSessionView struct {
-	transport Protocol
+	transport aether.Protocol
 	rtt       time.Duration
 	present   bool
 }
@@ -94,7 +96,7 @@ func (r *peerConnectionReporter) snapshotLiveSessions() map[string]liveSessionVi
 		}
 		sm := sess.Metrics()
 		out[nodeID] = liveSessionView{
-			transport: unmapProtocol(sess.Protocol()),
+			transport: sess.Protocol(),
 			rtt:       sm.RTT,
 			present:   true,
 		}
@@ -157,7 +159,7 @@ func (r *peerConnectionReporter) ConnectionTo(peerNodeID string) (ConnectionInfo
 		if sess, ok := r.mgr.meshSessions[peerNodeID]; ok && sess != nil && !sess.IsClosed() {
 			sm := sess.Metrics()
 			lv = liveSessionView{
-				transport: unmapProtocol(sess.Protocol()),
+				transport: sess.Protocol(),
 				rtt:       sm.RTT,
 				present:   true,
 			}

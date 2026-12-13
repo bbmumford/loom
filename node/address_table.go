@@ -10,6 +10,7 @@ import (
 	"sort"
 	"sync"
 
+	aether "github.com/ORBTR/aether"
 	"github.com/bbmumford/route"
 	"github.com/bbmumford/swarm"
 	swarmpb "github.com/bbmumford/swarm/proto/pb"
@@ -21,7 +22,7 @@ import (
 // swarm "fleet.peer" topic and maintains an in-memory map of NodeID ->
 // []DialCandidate.
 //
-// Dial order: transport preference (NOISE_UDP > WEBSOCKET > GRPC > HTTP)
+// Dial order: transport preference (NOISE > WS > GRPC > TLS)
 // then RTT estimate ascending.
 //
 // When a Router is wired via SetRouter, AddressTable notifies the route
@@ -52,7 +53,7 @@ type AddressTable struct {
 // DialCandidate is one dial address for a peer.
 type DialCandidate struct {
 	NodeID    string
-	Transport string // "noise-udp" | "websocket" | "grpc" | "http"
+	Transport string // aether.Protocol name: "noise" | "ws" | "grpc" | "tls"
 	Host      string
 	Port      uint32
 	SNI       string
@@ -123,7 +124,7 @@ func (a *AddressTable) Router() route.Router {
 
 // SetWakeCallback registers a function the AddressTable invokes after
 // indexing a PeerRecord that delivered a Tier-0 (6PN ULA noise-UDP)
-// address — i.e. an address with Scope="private" + Transport=NOISE_UDP.
+// address — i.e. an address with Scope="private" + Transport=NOISE.
 // The expected wiring is ConnectionManager.SignalWalkerWake so the
 // proactive upgrade walker fires immediately when a same-origin private
 // endpoint becomes dialable, rather than waiting up to
@@ -254,7 +255,7 @@ func (a *AddressTable) onRecord(r swarm.Record) error {
 	a.mu.Unlock()
 	log.Printf("[SWARM] AddressTable.onRecord: indexed node=%s candidates=%d", truncID(nodeID), len(cands))
 	// Detect a freshly-added Tier-0 (6PN ULA noise-UDP) candidate: an
-	// entry with Scope=="private" + Transport=="noise-udp" that was not
+	// entry with Scope=="private" + Transport==aether.ProtoNoise.String() that was not
 	// present in the previous snapshot for this peer. Tier-0 is the
 	// only path that can promote a same-origin peer from WS Grade C to
 	// noise-UDP Grade A, so its arrival is exactly the signal the
@@ -288,7 +289,7 @@ func (a *AddressTable) onRecord(r swarm.Record) error {
 }
 
 // addedTier0Address returns true if `next` contains a Tier-0 address
-// (Scope=="private" + Transport=="noise-udp") that does NOT appear in
+// (Scope=="private" + Transport==aether.ProtoNoise.String()) that does NOT appear in
 // `prev`. Identity for "same entry" is the (Host, Port) pair — RTT and
 // Region drift across republications and must not suppress the wake.
 //
@@ -301,14 +302,14 @@ func addedTier0Address(prev, next []DialCandidate) bool {
 	hasOld := func(host string, port uint32) bool {
 		for i := range prev {
 			if prev[i].Host == host && prev[i].Port == port &&
-				prev[i].Scope == "private" && prev[i].Transport == "noise-udp" {
+				prev[i].Scope == "private" && prev[i].Transport == aether.ProtoNoise.String() {
 				return true
 			}
 		}
 		return false
 	}
 	for i := range next {
-		if next[i].Scope != "private" || next[i].Transport != "noise-udp" {
+		if next[i].Scope != "private" || next[i].Transport != aether.ProtoNoise.String() {
 			continue
 		}
 		if !hasOld(next[i].Host, next[i].Port) {
@@ -318,51 +319,28 @@ func addedTier0Address(prev, next []DialCandidate) bool {
 	return false
 }
 
+// transportString names a PeerRecord address's transport as the aether
+// protocol it is (swarm.AddressProtocol): DialCandidate.Transport, the dial
+// cooldown and quality keys and every lad.ReachAddress.Proto built from a
+// candidate carry that one name, so a candidate needs no translation before
+// the dialer reads it. "unknown" for UNKNOWN or a value outside the enum.
 func transportString(t swarmpb.Address_Transport) string {
-	switch t {
-	case swarmpb.Address_NOISE_UDP:
-		return "noise-udp"
-	case swarmpb.Address_WEBSOCKET:
-		return "websocket"
-	case swarmpb.Address_GRPC:
-		return "grpc"
-	case swarmpb.Address_HTTP:
-		return "http"
-	default:
-		return "unknown"
-	}
+	return swarm.AddressProtocol(t).String()
 }
 
+// transportPriority ranks a candidate's transport for the table's best-first
+// order: Noise, then WebSocket, then gRPC, then the TLS bootstrap.
 func transportPriority(s string) int {
-	switch s {
-	case "noise-udp":
+	switch aether.ParseProtocol(s) {
+	case aether.ProtoNoise:
 		return 4
-	case "websocket":
+	case aether.ProtoWebSocket:
 		return 3
-	case "grpc":
+	case aether.ProtoGRPC:
 		return 2
-	case "http":
+	case aether.ProtoTLS:
 		return 1
 	default:
 		return 0
-	}
-}
-
-// swarmTransportToReachProto maps the swarm AddressTable transport string
-// (the Address_Transport enum, stringified by transportString above) to the
-// lad.ReachAddress.Proto value the multipath dialer expects. Returns ""
-// for transports the dialer cannot consume so callers can skip the entry.
-func swarmTransportToReachProto(t string) string {
-	switch t {
-	case "noise-udp":
-		return "udp"
-	case "websocket":
-		return "wss"
-	case "grpc":
-		return "grpc"
-	case "http":
-		return "http"
-	default:
-		return ""
 	}
 }

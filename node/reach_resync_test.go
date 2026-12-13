@@ -25,7 +25,7 @@ import (
 //	seen := make(map[lad.ReachAddress]struct{}, len(peer.addresses))
 //
 // Struct-keyed maps compare ALL fields. ports.ReachAddress has MORE fields
-// than lad.ReachAddress, which carries RawProtocol/Host/Port, so
+// than lad.ReachAddress (the joined Address, Priority, the NAT pair), so
 // migrating this type silently changes what counts as a duplicate: two
 // addresses equal today could differ in a new field and both be appended.
 // That is a migration hazard no compiler catches, pinned here first.
@@ -44,7 +44,7 @@ func resyncManager(t *testing.T, cands map[string][]DialCandidate) *ConnectionMa
 func TestResyncMergesUDPCandidatesIntoStalePeers(t *testing.T) {
 	m := resyncManager(t, map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private",
 		}},
 	})
@@ -64,7 +64,7 @@ func TestResyncMergesUDPCandidatesIntoStalePeers(t *testing.T) {
 
 	var hasUDP bool
 	for _, a := range got {
-		if a.Proto == "udp" {
+		if a.Proto == "noise" {
 			hasUDP = true
 		}
 	}
@@ -82,12 +82,12 @@ func TestResyncMergesUDPCandidatesIntoStalePeers(t *testing.T) {
 func TestResyncLeavesPeersThatAlreadyHaveUDP(t *testing.T) {
 	m := resyncManager(t, map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:9ef::9", Port: 41641, Scope: "private",
 		}},
 	})
 	original := []lad.ReachAddress{
-		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "udp", Scope: "private"},
+		{Host: "fdaa:0:1234:a7b::2", Port: 41641, Proto: "noise", Scope: "private"},
 	}
 	m.peers[testNodeIDA] = &peerConn{
 		nodeID: testNodeIDA, state: PeerConnected,
@@ -108,29 +108,29 @@ func TestResyncLeavesPeersThatAlreadyHaveUDP(t *testing.T) {
 // 🔴 THE DEDUP CONTRACT, EXERCISED FOR REAL — and getting here took a second
 // attempt worth recording.
 //
-// My first version gave the peer a "udp" address identical to the table's
+// My first version gave the peer a "noise" address identical to the table's
 // candidate. That makes the peer NOT STALE, so the function returns before
 // dedup ever runs: the test asserted the staleness gate while claiming to
 // assert dedup, and MUTATING THE DEDUP OUT LEFT IT GREEN.
 //
-// The reachable shape: the peer is stale (no "udp" proto) AND already holds an
-// address the table will re-derive. "websocket" maps to "wss", not "udp", so a
-// peer holding that wss entry stays stale while the wss addition is a genuine
-// duplicate.
+// The reachable shape: the peer is stale (no "noise" proto) AND already holds an
+// address the table will re-derive. A "ws" candidate becomes a "ws" address,
+// not a "noise" one, so a peer holding that ws entry stays stale while the ws
+// addition is a genuine duplicate.
 func TestResyncDedupesIdenticalAddresses(t *testing.T) {
 	const wssHost = "devices.orbtr.io"
 	m := resyncManager(t, map[string][]DialCandidate{
 		testNodeIDA: {
-			{NodeID: testNodeIDA, Transport: "websocket", Host: wssHost, Port: 443, Scope: "public"},
-			{NodeID: testNodeIDA, Transport: "noise-udp", Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
+			{NodeID: testNodeIDA, Transport: "ws", Host: wssHost, Port: 443, Scope: "public"},
+			{NodeID: testNodeIDA, Transport: "noise", Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private"},
 		},
 	})
-	// Stale (no "udp" proto) AND already holding the exact wss address the
+	// Stale (no "noise" proto) AND already holding the exact ws address the
 	// table will produce.
 	m.peers[testNodeIDA] = &peerConn{
 		nodeID: testNodeIDA, state: PeerConnected,
 		addresses: []lad.ReachAddress{
-			{Host: wssHost, Port: 443, Proto: "wss", Scope: "public"},
+			{Host: wssHost, Port: 443, Proto: "ws", Scope: "public"},
 		},
 	}
 
@@ -142,7 +142,7 @@ func TestResyncDedupesIdenticalAddresses(t *testing.T) {
 
 	wssCount := 0
 	for _, a := range got {
-		if a.Proto == "wss" && a.Host == wssHost {
+		if a.Proto == "ws" && a.Host == wssHost {
 			wssCount++
 		}
 	}
@@ -155,7 +155,7 @@ func TestResyncDedupesIdenticalAddresses(t *testing.T) {
 	// suppressing duplicates rather than suppressing everything.
 	hasUDP := false
 	for _, a := range got {
-		if a.Proto == "udp" {
+		if a.Proto == "noise" {
 			hasUDP = true
 		}
 	}
@@ -196,7 +196,7 @@ func TestResyncFailsClosedWithoutItsDependencies(t *testing.T) {
 	cancel()
 	m := resyncManager(t, map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private",
 		}},
 	})
@@ -206,7 +206,7 @@ func TestResyncFailsClosedWithoutItsDependencies(t *testing.T) {
 	// assertion below is vacuous again for a new reason.
 	probe := resyncManager(t, map[string][]DialCandidate{
 		testNodeIDA: {{
-			NodeID: testNodeIDA, Transport: "noise-udp",
+			NodeID: testNodeIDA, Transport: "noise",
 			Host: "fdaa:0:1234:a7b::2", Port: 41641, Scope: "private",
 		}},
 	})

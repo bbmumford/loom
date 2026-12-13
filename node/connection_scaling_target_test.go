@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	aether "github.com/ORBTR/aether"
 )
 
 // Covers the connection-scaling decision surface: TargetConnections, EmitEvent
@@ -233,7 +235,7 @@ func gradeAPeer(rtt time.Duration) *peerConn {
 	return &peerConn{
 		nodeID:   testNodeIDA,
 		state:    PeerConnected,
-		protocol: ProtoNoiseUDP,
+		protocol: aether.ProtoNoise,
 		lastRTT:  rtt,
 	}
 }
