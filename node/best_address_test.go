@@ -309,7 +309,7 @@ func hostnameManager(t *testing.T, crossOrigin bool) *ConnectionManager {
 	})
 
 	rt := &Runtime{ctx: context.Background(), cache: c, liveDir: ld, liveDirRaw: ld}
-	rt.cfg.VL1.UDPPort = 41641
+	rt.vl1Port.Store(41641)
 	return &ConnectionManager{rt: rt}
 }
 

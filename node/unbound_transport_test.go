@@ -34,7 +34,7 @@ func TestUnpartitionedVL1BindsNoTransportPartition(t *testing.T) {
 		ServiceName: "unbound-transport-test",
 		DataDir:     dir,
 		NetworkKeys: []string{"unbound-transport-test-key"},
-		VL1:         VL1TransportConfig{Enabled: true, UDPPort: freeUDPPort(t)},
+		VL1:         VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD:         LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 	})
 	if err != nil {

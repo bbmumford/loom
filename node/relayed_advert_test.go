@@ -128,7 +128,7 @@ func relayTestRuntime(t *testing.T, service string, key []byte) *Runtime {
 		DataDir:     dir,
 		NetworkKeys: []string{seedJoinTestKey},
 		Partitions:  []PartitionTransportConfig{{PartitionID: "orbtr", NetworkKeys: []string{seedJoinTestKey}}},
-		VL1:         VL1TransportConfig{Enabled: true, UDPPort: freeUDPPort(t)},
+		VL1:         VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD:         LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 	})
 	if err != nil {

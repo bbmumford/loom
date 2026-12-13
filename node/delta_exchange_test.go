@@ -25,9 +25,9 @@ import (
 // without running an exchange.
 
 // startDeltaMeshRuntime starts a whole runtime with durable storage under dir.
-// Its VL1 transport has no UDP port, so the runtime builds a connection manager
-// and binds no listener, and its bootstrap host answers nothing: it holds no
-// session until a test joins it to another runtime with joinDeltaPeers. A
+// Its VL1 listener binds an ephemeral port (UDPPort 0) that no peer is given,
+// and its bootstrap host answers nothing: it holds no session until a test
+// joins it to another runtime with joinDeltaPeers. A
 // directory that already holds a node key gives the runtime that identity
 // again, which is how a test restarts a generation.
 func startDeltaMeshRuntime(t *testing.T, dir string) *Runtime {

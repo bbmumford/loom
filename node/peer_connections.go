@@ -1060,7 +1060,7 @@ func NewConnectionManager(rt *Runtime) *ConnectionManager {
 		ourOrigin = extractOriginPrefix(privateIP)
 	}
 
-	// QUIC transport — shares UDP port 41641 with Noise via DemuxPacketConn.
+	// QUIC transport — shares the VL1 UDP port with Noise via DemuxPacketConn.
 	// The Noise listener classifies packets and routes QUIC packets to the demux.
 	var quicTr *quictransport.QuicTransport
 	qt, err := quictransport.NewQuicTransport(quictransport.QuicTransportConfig{
@@ -1074,7 +1074,7 @@ func NewConnectionManager(rt *Runtime) *ConnectionManager {
 		// Wire QUIC to the shared Noise UDP socket via DemuxPacketConn
 		if pktConn := rt.getNoiseQUICPacketConn(); pktConn != nil {
 			qt.SetPacketConn(pktConn)
-			log.Printf("[PEERS] QUIC transport initialized (multiplexed on port 41641)")
+			log.Printf("[PEERS] QUIC transport initialized (multiplexed on %s)", pktConn.LocalAddr())
 		} else {
 			log.Printf("[PEERS] QUIC transport initialized (own socket, no Noise listener available)")
 		}
@@ -3636,8 +3636,8 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 			}
 		}
 
-		// Tier 3: peerServiceHostname fallback on the configured VL1 UDP
-		// port. CROSS-ORIGIN ONLY. Mirrors the WS branch's Tier 2 service-
+		// Tier 3: peerServiceHostname fallback on this node's VL1 UDP port
+		// (VL1UDPPort). CROSS-ORIGIN ONLY. Mirrors the WS branch's Tier 2 service-
 		// hostname fallback below; without it, cross-origin noise-UDP has
 		// no dialable address until the AddressTable merge completes
 		// and the first dial loses the protocolOrder race to WS.
@@ -3659,7 +3659,7 @@ func (m *ConnectionManager) bestAddress(peer *peerConn, proto Protocol) string {
 		// 30 s tick after the merge lands.
 		if peerCrossOrigin {
 			if hostname := m.peerServiceHostname(peer.nodeID); hostname != "" {
-				udpPort := m.rt.cfg.VL1.UDPPort
+				udpPort := m.rt.VL1UDPPort()
 				if udpPort > 0 {
 					candidates = append(candidates, addressCandidate{
 						addr: net.JoinHostPort(hostname, fmt.Sprintf("%d", udpPort)),

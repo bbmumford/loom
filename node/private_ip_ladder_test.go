@@ -130,7 +130,7 @@ func privateNoiseUDPHosts(si *SwarmIntegration) map[string]bool {
 func TestThePrivateSwarmEntryIsTheLadderAnswer(t *testing.T) {
 	onPrivateIPHost(t, mustCIDR(t, "172.17.0.1/16"), mustCIDR(t, "10.254.77.9/16"))
 	rt := &Runtime{}
-	rt.cfg.VL1.UDPPort = 4242
+	rt.vl1Port.Store(4242)
 	rt.cfg.Platform = ports.DevPlatform()
 
 	si := &SwarmIntegration{Publisher: &PeerPublisher{}}
@@ -147,7 +147,7 @@ func TestThePrivateSwarmEntryIsTheLadderAnswer(t *testing.T) {
 func TestThePrivateSwarmEntryCarriesTheOverrideAndThePlatformAddress(t *testing.T) {
 	onPrivateIPHost(t)
 	rt := &Runtime{}
-	rt.cfg.VL1.UDPPort = 4242
+	rt.vl1Port.Store(4242)
 	rt.cfg.PrivateIP = "10.9.9.9"
 	rt.cfg.Platform = privateIPPlatform{PlatformInfo: ports.DevPlatform(), privateIP: "fdaa:0:1:a7b::2"}
 

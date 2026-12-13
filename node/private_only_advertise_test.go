@@ -46,7 +46,7 @@ func onPrivateOnlyHost(t *testing.T) {
 func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
 	onPrivateOnlyHost(t)
 	rt := &Runtime{}
-	rt.cfg.VL1.UDPPort = 4242
+	rt.vl1Port.Store(4242)
 	// No PublicDomain, no publicIP: a standalone partition mesh's node.
 	rt.cfg.PublicDomain = ""
 	rt.publicIP = ""
@@ -96,7 +96,7 @@ func TestAPrivateOnlyNodeStillAdvertisesItsPrivateCandidates(t *testing.T) {
 func TestAPublicNodeStillAdvertisesItsPublicEntry(t *testing.T) {
 	onPrivateOnlyHost(t)
 	rt := &Runtime{}
-	rt.cfg.VL1.UDPPort = 4242
+	rt.vl1Port.Store(4242)
 	rt.cfg.PublicDomain = "node.example.test"
 
 	si := &SwarmIntegration{Publisher: &PeerPublisher{}}
@@ -128,7 +128,7 @@ func TestAPublicNodeStillAdvertisesItsPublicEntry(t *testing.T) {
 func TestNoUDPListenerMeansNoNoiseUDPCandidates(t *testing.T) {
 	onPrivateOnlyHost(t)
 	rt := &Runtime{}
-	rt.cfg.VL1.UDPPort = 0
+	rt.vl1Port.Store(0)
 	rt.cfg.PublicDomain = ""
 
 	si := &SwarmIntegration{Publisher: &PeerPublisher{}}

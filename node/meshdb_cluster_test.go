@@ -8,7 +8,6 @@ package node
 import (
 	"context"
 	"fmt"
-	"net"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -24,22 +23,9 @@ import (
 // meshDBClusterTestTopic is the topic the cluster test publishes over swarm.
 const meshDBClusterTestTopic = "meshdb.clustertest"
 
-func freeUDPPort(t *testing.T) int {
-	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := c.Close(); err != nil {
-			t.Errorf("c.Close: %v", err)
-		}
-	}()
-	return c.LocalAddr().(*net.UDPAddr).Port
-}
-
-// clusterMember is one runtime of the three-node test cluster and the
-// directory it keeps its identity, LAD file, replica and Raft state in.
+// clusterMember is one runtime of the three-node test cluster, the directory
+// it keeps its identity, LAD file, replica and Raft state in, and the VL1 port
+// its listener bound.
 type clusterMember struct {
 	dir  string
 	port int
@@ -50,7 +36,6 @@ const clusterGroup, clusterDB = "control", "ctl"
 
 func startClusterMember(t *testing.T, m *clusterMember, primary, key string) {
 	t.Helper()
-	m.port = freeUDPPort(t)
 	// The cluster's nodes trust one another on the test topic as well as the
 	// baseline the swarm trust gate enforces.
 	policy := directory.BaselinePolicyConfig()
@@ -60,7 +45,7 @@ func startClusterMember(t *testing.T, m *clusterMember, primary, key string) {
 		DataDir:          m.dir,
 		SwarmTrustPolicy: &policy,
 		NetworkKeys:      []string{"meshdb-cluster-test-network-key"},
-		VL1:              VL1TransportConfig{Enabled: true, UDPPort: m.port},
+		VL1:              VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD:              LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(m.dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 		Databases: &DatabasesConfig{
 			Enabled:   true,
@@ -80,6 +65,7 @@ func startClusterMember(t *testing.T, m *clusterMember, primary, key string) {
 		t.Fatalf("Initialize %s: %v", m.dir, err)
 	}
 	m.rt = rt
+	m.port = rt.VL1UDPPort()
 }
 
 // startNewClusterMember starts m on a new directory, which gives it a new

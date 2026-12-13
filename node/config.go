@@ -299,8 +299,12 @@ func (c Config) HasRole(role string) bool {
 
 // VL1TransportConfig configures the VL1 UDP overlay aether.
 type VL1TransportConfig struct {
-	Enabled           bool
-	UDPPort           int           // Primary UDP port for mesh traffic (default: 41641)
+	// Enabled is the one switch for the VL1 transports and their listeners.
+	Enabled bool
+	// UDPPort is the port the unpartitioned or shared VL1 listener binds; 0
+	// binds an ephemeral port. Runtime.VL1UDPPort reports the port bound,
+	// and every advertised address and upgrade header carries that one.
+	UDPPort           int
 	FailoverPort      int           // Failover UDP port (default: 9993, ZeroTier-compatible)
 	MaxPeers          int           // Maximum concurrent peer connections
 	DialTimeout       time.Duration // Timeout for establishing sessions
@@ -417,6 +421,12 @@ func (c *Config) validateFields() error {
 	// When Partitions is empty, NetworkKeys key the one transport, bound to no partition.
 	if len(c.NetworkKeys) == 0 && len(c.Partitions) == 0 {
 		return fmt.Errorf("at least one network key or partition config is required")
+	}
+	// 0 is a port too (an ephemeral one), so the listener binds whatever
+	// UDPPort holds once VL1 is enabled; a value no socket can bind is refused
+	// here, before anything is opened.
+	if c.VL1.UDPPort < 0 || c.VL1.UDPPort > 65535 {
+		return fmt.Errorf("VL1 UDP port %d is outside 0-65535 (0 binds an ephemeral port)", c.VL1.UDPPort)
 	}
 
 	// Validate partition configs

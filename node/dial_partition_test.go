@@ -161,7 +161,6 @@ func TestPublishOnceAdvertisesOnlyASoleDialPartition(t *testing.T) {
 func startSharedOnlyRuntime(t *testing.T, partition string) (*Runtime, int) {
 	t.Helper()
 	dir := t.TempDir()
-	port := freeUDPPort(t)
 	rt, err := Initialize(Config{
 		ServiceName: "dial-partition-test",
 		DataDir:     dir,
@@ -169,7 +168,7 @@ func startSharedOnlyRuntime(t *testing.T, partition string) (*Runtime, int) {
 		Partitions: []PartitionTransportConfig{
 			{PartitionID: partition, NetworkKeys: []string{"dial-partition-test-psk"}},
 		},
-		VL1: VL1TransportConfig{Enabled: true, UDPPort: port},
+		VL1: VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD: LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 	})
 	if err != nil {
@@ -179,7 +178,7 @@ func startSharedOnlyRuntime(t *testing.T, partition string) (*Runtime, int) {
 	if rt.sharedTransport == nil || rt.unpartitionedTransport != nil || len(rt.listenTransports) != 1 {
 		t.Fatal("the runtime's only VL1 transport is not the shared transport")
 	}
-	return rt, port
+	return rt, rt.VL1UDPPort()
 }
 
 // Two runtimes whose only VL1 transport is shared, holding the same partition,
@@ -233,7 +232,7 @@ func TestSharedOnlyRuntimesDialUnderTheTargetsPartition(t *testing.T) {
 	if got := b.dialPartitionFor(a.identity.NodeID); got != partition {
 		t.Fatalf("the target resolves the dialler's partition as %q, want %q from the session", got, partition)
 	}
-	back, err := b.dialNoiseUDP(ctx, aether.Target{NodeID: a.identity.NodeID, Address: fmt.Sprintf("127.0.0.1:%d", a.cfg.VL1.UDPPort)})
+	back, err := b.dialNoiseUDP(ctx, aether.Target{NodeID: a.identity.NodeID, Address: fmt.Sprintf("127.0.0.1:%d", a.VL1UDPPort())})
 	if err != nil && strings.Contains(err.Error(), manager.ErrSharedNoPartitionInCtx.Error()) {
 		t.Fatalf("dial back refused for want of a partition: %v", err)
 	}

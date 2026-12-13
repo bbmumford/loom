@@ -48,7 +48,7 @@ func seedJoinTestRuntime(t *testing.T, service, networkKey string, verify ports.
 		NetworkKeys:     []string{networkKey},
 		Partitions:      []PartitionTransportConfig{{PartitionID: "orbtr", NetworkKeys: []string{networkKey}}},
 		MeshPartition:   "orbtr",
-		VL1:             VL1TransportConfig{Enabled: true, UDPPort: freeUDPPort(t)},
+		VL1:             VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD:             LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 		VerifyBootstrap: verify,
 	})

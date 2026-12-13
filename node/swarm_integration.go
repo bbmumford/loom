@@ -739,9 +739,9 @@ func (s *SwarmIntegration) AdvertiseLocalAddress(transport swarmpb.Address_Trans
 // {transport, host, port} so calling repeatedly is safe.
 //
 // What gets advertised:
-// - noise-UDP @ cfg.VL1.UDPPort on cfg.PublicDomain (scope=public) —
+// - noise-UDP @ VL1UDPPort on cfg.PublicDomain (scope=public) —
 // the Grade-A target for cross-fabric / cross-origin peers
-// - noise-UDP @ cfg.VL1.UDPPort on discoverPrivateIP's address and on
+// - noise-UDP @ VL1UDPPort on discoverPrivateIP's address and on
 // the platform private IP when the platform exposes one
 // (scope=private) — same-origin peers
 // prefer this entry, skipping the public LB and routing direct
@@ -777,7 +777,9 @@ func (rt *Runtime) advertiseSwarmListeners(si *SwarmIntegration) {
 		log.Printf("[SWARM] advertiseSwarmListeners: no public hostname/IP — advertising private and interface-derived candidates only (private-only node, steady state)")
 	}
 
-	udpPort := rt.cfg.VL1.UDPPort
+	// The port the VL1 listener bound (VL1UDPPort), so an ephemeral UDPPort 0
+	// is advertised as the port the OS chose; 0 means no listener is bound.
+	udpPort := rt.VL1UDPPort()
 	if udpPort > 0 {
 		if publicHost != "" {
 			si.AdvertiseLocalAddress(swarmpb.Address_NOISE_UDP, publicHost, uint32(udpPort), "", "public")

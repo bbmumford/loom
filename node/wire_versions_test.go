@@ -270,26 +270,25 @@ func TestAcceptMeshConnectionRefusesASessionWithoutLoomsEntries(t *testing.T) {
 	}
 }
 
-// startWireTestRuntime starts a runtime on a loopback VL1 port and returns it
-// with that port.
+// startWireTestRuntime starts a runtime on an ephemeral VL1 port and returns it
+// with the port its listener bound.
 func startWireTestRuntime(t *testing.T) (*Runtime, int) {
 	t.Helper()
 	t.Setenv(EnvNodeIdentitySeed, "")
 	t.Setenv(EnvFlyMachineID, "")
 	dir := t.TempDir()
-	port := freeUDPPort(t)
 	rt, err := Initialize(Config{
 		ServiceName: "wire-versions-test",
 		DataDir:     dir,
 		NetworkKeys: []string{"wire-versions-test-network-key"},
-		VL1:         VL1TransportConfig{Enabled: true, UDPPort: port},
+		VL1:         VL1TransportConfig{Enabled: true, UDPPort: 0},
 		LAD:         LADDirectoryConfig{Storage: "local", LocalDir: filepath.Join(dir, "lad"), BootstrapHosts: "127.0.0.1:9"},
 	})
 	if err != nil {
 		t.Fatalf("Initialize: %v", err)
 	}
 	t.Cleanup(func() { _ = rt.Shutdown() })
-	return rt, port
+	return rt, rt.VL1UDPPort()
 }
 
 // peerTransport is a Noise transport on the runtime's network key that offers

@@ -134,7 +134,7 @@ func (rt *Runtime) dialSeed(ctx context.Context, host string, roots *x509.CertPo
 	req.Header.Set("X-VL1-Node-ID", string(rt.identity.NodeID))
 	req.Header.Set(seedJoinPartitionHeader, partition)
 	req.Header.Set(seedJoinNonceHeader, seedJoinB64(joinNonce))
-	req.Header.Set("X-VL1-UDP-Port", fmt.Sprintf("%d", rt.cfg.VL1.UDPPort))
+	req.Header.Set("X-VL1-UDP-Port", fmt.Sprintf("%d", rt.VL1UDPPort()))
 	if rt.cfg.VL1.FailoverPort > 0 {
 		req.Header.Set("X-VL1-Failover-Port", fmt.Sprintf("%d", rt.cfg.VL1.FailoverPort))
 	}
@@ -380,6 +380,14 @@ type Runtime struct {
 	// partition listens on, nil otherwise. transportMgr holds a transport per
 	// partition and this one serves none, so Shutdown closes it itself.
 	unpartitionedTransport *noise.NoiseTransport
+
+	// vl1Port is the UDP port the VL1 listener bound at VL1.UDPPort (the
+	// unpartitioned or the shared transport's), which startVL1Listener records
+	// from the socket, so UDPPort 0 reads as the ephemeral port the OS chose.
+	// 0 until that listener binds, and while VL1 is off or only dedicated
+	// partition listeners run. VL1UDPPort returns it; every advertised address,
+	// upgrade header and dial that names this node's VL1 port reads it.
+	vl1Port atomic.Int32
 
 	// Core components
 	identity           *NodeIdentity
@@ -1147,32 +1155,31 @@ func Initialize(cfg Config) (*Runtime, error) {
 				log.Printf("[NODE] Warning: anchor snapshot fetch failed: %v", err)
 			}
 
-			// Start UDP listener if port is configured
-			if cfg.VL1.UDPPort > 0 {
-				if err := rt.startVL1Listener(ctx); err != nil {
-					_ = rt.shutdownMeshDB()
-					cancel()
-					return nil, fmt.Errorf("start VL1 listener: %w", err)
-				}
+			// VL1.Enabled is the listener's one switch: UDPPort 0 binds an
+			// ephemeral port, which startVL1Listener records.
+			if err := rt.startVL1Listener(ctx); err != nil {
+				_ = rt.shutdownMeshDB()
+				cancel()
+				return nil, fmt.Errorf("start VL1 listener: %w", err)
+			}
 
-				// NAT-behaviour classification (RFC 5780) feeds traversal-
-				// method selection and is needed on EVERY platform,
-				// including proxied clouds — hole-punch decisions depend
-				// on our own NAT class regardless of how the public IP is
-				// sourced. Run it in a goroutine so STUN round-trips (which
-				// take seconds) do not gate mesh startup; it is idempotent
-				// and stores its result for later consumers.
-				go rt.classifyNATBehaviour(ctx)
+			// NAT-behaviour classification (RFC 5780) feeds traversal-
+			// method selection and is needed on EVERY platform,
+			// including proxied clouds — hole-punch decisions depend
+			// on our own NAT class regardless of how the public IP is
+			// sourced. Run it in a goroutine so STUN round-trips (which
+			// take seconds) do not gate mesh startup; it is idempotent
+			// and stores its result for later consumers.
+			go rt.classifyNATBehaviour(ctx)
 
-				// Discover public IP via STUN for cross-network UDP reachability.
-				// Skip STUN on proxied platforms (Fly.io) — STUN returns the egress IP
-				// which differs from the dedicated Anycast ingress IP. DNS self-resolution
-				// in publishSelfReachability() provides the correct IPs.
-				if !cfg.Platform.IsCloud() {
-					go rt.discoverPublicIP(ctx)
-				} else {
-					log.Printf("[NODE] STUN skipped (cloud platform %q — DNS self-resolution provides public IPs)", cfg.Platform.Provider())
-				}
+			// Discover public IP via STUN for cross-network UDP reachability.
+			// Skip STUN on proxied platforms (Fly.io) — STUN returns the egress IP
+			// which differs from the dedicated Anycast ingress IP. DNS self-resolution
+			// in publishSelfReachability() provides the correct IPs.
+			if !cfg.Platform.IsCloud() {
+				go rt.discoverPublicIP(ctx)
+			} else {
+				log.Printf("[NODE] STUN skipped (cloud platform %q — DNS self-resolution provides public IPs)", cfg.Platform.Provider())
 			}
 
 			// Start LAD sync + re-bootstrap in background (only if LAD storage is configured)
@@ -2945,6 +2952,15 @@ func (rt *Runtime) startVL1Listener(ctx context.Context) error {
 			fallbackPartition = rt.listenPartitionIDs[i]
 		}
 
+		// The shared and the unpartitioned listener are the ones bound at
+		// VL1.UDPPort (a dedicated one binds its partition's own port), so the
+		// port this one bound is the node's VL1 port.
+		if fallbackPartition == "" {
+			if ua, ok := listener.Addr().(*net.UDPAddr); ok {
+				rt.vl1Port.Store(int32(ua.Port))
+			}
+		}
+
 		// Accept incoming sessions via Aether negotiation.
 		// All sessions go through AcceptIncomingMeshSession for full Aether lifecycle.
 		// Derive transport type from the listener for latency records
@@ -2956,6 +2972,14 @@ func (rt *Runtime) startVL1Listener(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// VL1UDPPort returns the UDP port this node's VL1 listener bound at
+// VL1.UDPPort (the unpartitioned or the shared transport's; the OS's choice
+// when UDPPort is 0). 0 until that listener binds, and while VL1 is off or
+// only dedicated partition listeners run.
+func (rt *Runtime) VL1UDPPort() int {
+	return int(rt.vl1Port.Load())
 }
 
 // acceptIncomingSessions accepts incoming VL1 sessions and sets up Aether.
@@ -3819,7 +3843,7 @@ func (rt *Runtime) ConnectivityTestHandler() http.HandlerFunc {
 
 		// QUIC listener (shares port with Noise via demux)
 		if rt.connMgr != nil && rt.connMgr.quicTr != nil {
-			result.Listeners["quic"] = ListenerStatus{Listening: true, Address: "shared:41641"}
+			result.Listeners["quic"] = ListenerStatus{Listening: true, Address: fmt.Sprintf("shared:%d", rt.VL1UDPPort())}
 		} else {
 			result.Listeners["quic"] = ListenerStatus{Listening: false}
 		}
@@ -3941,7 +3965,7 @@ func (rt *Runtime) handleVL1Upgrade(w http.ResponseWriter, r *http.Request) {
 	_, _ = rw.WriteString("Connection: Upgrade\r\n")
 	_, _ = fmt.Fprintf(rw, "X-VL1-Node-ID: %s\r\n", string(rt.identity.NodeID))
 	join.writeHeaders(rw)
-	_, _ = fmt.Fprintf(rw, "X-VL1-UDP-Port: %d\r\n", rt.cfg.VL1.UDPPort)
+	_, _ = fmt.Fprintf(rw, "X-VL1-UDP-Port: %d\r\n", rt.VL1UDPPort())
 	if rt.cfg.VL1.FailoverPort > 0 {
 		_, _ = fmt.Fprintf(rw, "X-VL1-Failover-Port: %d\r\n", rt.cfg.VL1.FailoverPort)
 	}
@@ -4016,7 +4040,7 @@ func (rt *Runtime) handleVL1Upgrade(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Sscanf(clientUDPPort, "%d", &clientPort)
 		}
 		if clientPort == 0 {
-			clientPort = rt.cfg.VL1.UDPPort
+			clientPort = rt.VL1UDPPort()
 		}
 
 		// NOTE: Reach records are NOT created here for the remote node.
@@ -4358,7 +4382,7 @@ func (rt *Runtime) discoverPublicIP(ctx context.Context) {
 			if stunClient == nil {
 				continue
 			}
-			localAddr, _ := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", rt.cfg.VL1.UDPPort))
+			localAddr, _ := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", rt.VL1UDPPort()))
 			reflexive, err := stunClient.DiscoverReflexiveAddr(ctx, localAddr)
 			if err != nil {
 				log.Printf("[NODE] STUN: failed to discover public IP: %v", err)
@@ -4414,7 +4438,7 @@ func (rt *Runtime) classifyNATBehaviour(ctx context.Context) {
 			if stunClient == nil {
 				continue
 			}
-			localAddr, _ := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", rt.cfg.VL1.UDPPort))
+			localAddr, _ := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", rt.VL1UDPPort()))
 			behaviour, berr := stunClient.DetectNATBehaviour(ctx, localAddr)
 			if berr != nil {
 				log.Printf("[NODE] NAT behaviour: classification incomplete: %v (mapping=%s filtering=%s)",
@@ -4529,7 +4553,7 @@ func (rt *Runtime) PickTraversalMethod(remote nat.NATBehaviour) nat.PunchMethod 
 // payload with no LocalAddrs and the punch executor falls through to
 // the normal dial path.
 func (rt *Runtime) localPunchCandidates() []net.UDPAddr {
-	port := rt.cfg.VL1.UDPPort
+	port := rt.VL1UDPPort()
 	if port <= 0 {
 		return nil
 	}
