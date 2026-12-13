@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/bbmumford/loom/compare/v0.6.0...v0.7.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* node.Protocol, ProtoNoiseUDP and the node Proto* constants are replaced by aether.Protocol and its constants (DialAndAcceptMesh, SetupMeshSession and AcceptIncomingMeshSession take aether.Protocol); ports.ReachAddress.RawProtocol is removed; transport labels are aether's names ("noise", "ws", "tls" where "noise-udp", "websocket", "http" and "https" were written).
+
+### Code Refactoring
+
+* one transport enum, aether.Protocol, and one transport vocabulary from advertisement to dial ([2bc9017](https://github.com/bbmumford/loom/commit/2bc90175e95b67a679817eea97e5f14c19bead78))
+
 ## [0.6.0](https://github.com/bbmumford/loom/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
